@@ -1,14 +1,17 @@
 import express from "express";
 import cors from "cors";
-import fetch from "node-fetch";
 import * as cheerio from "cheerio";
 import dotenv from "dotenv";
 import Groq from "groq-sdk";
+import { saveAudit } from "./db.js";
+import historyRoutes from "./routes/history.js";
+import { safeFetch, UnsafeUrlError } from "./utils/safeFetch.js";
+import { rateLimit } from "./utils/rateLimit.js";
 
 dotenv.config();
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: /^http:\/\/(localhost|127\.0\.0\.1):\d+$/ }));
 app.use(express.json());
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
@@ -17,19 +20,18 @@ const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const cache = new Map();
 const CACHE_DURATION = 60 * 60 * 1000; // 1 hour in milliseconds
 
-app.post("/api/audit", async (req, res) => {
+app.use("/api/history", historyRoutes);
+
+app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, res) => {
     const { url } = req.body;
-    if (!url) return res.status(400).json({ error: "URL is required" });
+    if (!url || typeof url !== "string" || url.length > 2000) return res.status(400).json({ error: "URL is required" });
 
     try {
         const cached = cache.get(url);
         if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
             return res.json({ ...cached.data, fromCache: true });
         }
-        const pageRes = await fetch(url, {
-            headers: { "User-Agent": "Mozilla/5.0 (SEO-Audit-Bot)" },
-            timeout: 10000,
-        });
+        const pageRes = await safeFetch(url);
 
         if (!pageRes.ok) {
             return res.status(400).json({ error: `Could not fetch URL (HTTP ${pageRes.status})` });
@@ -95,14 +97,25 @@ Base every issue strictly on the extracted data above — do not invent facts. F
         };
         parsed.extracted = extracted;
 
+        // A database problem must not fail an audit that already worked
+        try {
+            parsed.auditId = saveAudit({ ...parsed, url });
+        } catch (dbErr) {
+            console.error("Could not save audit:", dbErr);
+        }
+
         cache.set(url, { data: parsed, timestamp: Date.now() });
 
         res.json(parsed);
     } catch (err) {
         console.error(err);
+        const unsafe = err instanceof UnsafeUrlError ? err : err.cause instanceof UnsafeUrlError ? err.cause : null;
+        if (unsafe || err.message?.includes("Private or internal")) {
+            return res.status(400).json({ error: "This URL can't be audited. Use a public website." });
+        }
         res.status(500).json({ error: err.message || "Something went wrong" });
     }
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+app.listen(PORT, "localhost", () => console.log(`Server running on http://localhost:${PORT}`));

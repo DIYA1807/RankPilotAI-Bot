@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { runSeoAudit } from "./api/claude";
+import { useState, useEffect } from "react";
+import { runSeoAudit, getHistory, deleteHistoryItem, getComparison } from "./api/claude";
+import ComparisonPanel from "./components/ComparisonPanel";
 import { validateUrl, friendlyError } from "./utils/validateUrl";
 import ScoreRing from "./components/ScoreRing";
 import IssueCard from "./components/IssueCard";
@@ -25,17 +26,39 @@ export default function App() {
 
   const addLog = (msg) => setLog((prev) => [...prev, msg]);
 
-  const saveToHistory = (auditResult) => {
-    const entry = {
-      id: Date.now(),
-      url: auditResult.url,
-      score: auditResult.score,
-      issues: auditResult.issues.length,
-      date: new Date().toLocaleString(),
-      full: auditResult,
-    };
-    setHistory((prev) => [entry, ...prev].slice(0, 10));
-  };
+  const [comparison, setComparison] = useState(null);
+
+  const refreshHistory = () =>
+    getHistory()
+      .then((rows) => setHistory(rows.map((r) => ({
+        id: r.id,
+        url: r.url,
+        score: r.score,
+        issues: r.full.issues.length,
+        date: new Date(r.createdAt).toLocaleString(),
+        full: { ...r.full, auditId: r.id },
+      }))))
+      .catch((err) => console.error("Could not load history:", err));
+
+  useEffect(() => { refreshHistory(); }, []);
+
+  useEffect(() => {
+    setComparison(null);
+    if (!result?.auditId) return;
+    let active = true;
+    getComparison(result.auditId)
+      .then((d) => active && setComparison(d.comparison))
+      .catch((err) => console.error("Could not compare:", err));
+    return () => { active = false; };
+  }, [result?.auditId]);
+
+  const removeFromHistory = (id) =>
+    deleteHistoryItem(id).then(refreshHistory).catch((err) => console.error("Could not delete:", err));
+
+  const clearHistory = () =>
+    Promise.all(history.map((h) => deleteHistoryItem(h.id)))
+      .catch((err) => console.error("Could not clear:", err))
+      .finally(refreshHistory);
 
   const handleAudit = async () => {
     const validation = validateUrl(url);
@@ -61,7 +84,7 @@ export default function App() {
       addLog(`✓ SEO Score: ${data.score}/100`);
 
       setResult(data);
-      saveToHistory(data);
+      refreshHistory();
     } catch (err) {
       const friendly = friendlyError(err);
       addLog("✗ " + friendly.message);
@@ -97,7 +120,7 @@ export default function App() {
         </div>
 
         {/* History */}
-        <HistoryPanel history={history} onLoad={loadFromHistory} onClear={() => setHistory([])} />
+        <HistoryPanel history={history} onLoad={loadFromHistory} onClear={clearHistory} onDelete={removeFromHistory} />
 
         {/* Input */}
         <div style={{ marginBottom: urlError ? "6px" : "20px" }}>
@@ -140,6 +163,7 @@ export default function App() {
         {result && (
           <>
             <ExportBar result={result} />
+            <ComparisonPanel comparison={comparison} />
 
             {/* Score + stats */}
             <div style={{ display: "flex", gap: "16px", marginBottom: "24px", flexWrap: "wrap" }}>

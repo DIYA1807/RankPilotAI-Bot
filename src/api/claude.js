@@ -18,3 +18,16 @@ export async function runSeoAudit(url) {
 
   return data;
 }
+
+const HISTORY_URL = "http://localhost:5000/api/history";
+
+async function request(path = "", options) {
+  const response = await fetch(HISTORY_URL + path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
+  return data;
+}
+
+export const getHistory = () => request();
+export const deleteHistoryItem = (id) => request(`/${id}`, { method: "DELETE" });
+export const getComparison = (id) => request(`/${id}/compare`);
