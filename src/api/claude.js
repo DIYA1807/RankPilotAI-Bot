@@ -1,5 +1,8 @@
+// Backend URL: set VITE_API_URL in .env (e.g. VITE_API_URL=https://api.yoursite.com) for production
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 export async function runSeoAudit(url) {
-  const response = await fetch("http://localhost:5000/api/audit", {
+  const response = await fetch(`${API_URL}/api/audit`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -7,7 +10,12 @@ export async function runSeoAudit(url) {
     body: JSON.stringify({ url }),
   });
 
-  const data = await response.json();
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // non-JSON response (proxy error page etc.)
+  }
 
   if (!response.ok) {
     const msg = data?.error || `HTTP ${response.status}`;
@@ -18,16 +26,3 @@ export async function runSeoAudit(url) {
 
   return data;
 }
-
-const HISTORY_URL = "http://localhost:5000/api/history";
-
-async function request(path = "", options) {
-  const response = await fetch(HISTORY_URL + path, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
-  return data;
-}
-
-export const getHistory = () => request();
-export const deleteHistoryItem = (id) => request(`/${id}`, { method: "DELETE" });
-export const getComparison = (id) => request(`/${id}/compare`);

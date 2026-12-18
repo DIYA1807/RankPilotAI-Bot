@@ -1,21 +1,23 @@
 {
-  "name": "server",
+  "name": "rankpilot-server",
   "version": "1.0.0",
-  "description": "",
+  "description": "Rankpilot AI backend",
   "main": "index.js",
   "type": "module",
   "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  
   "dependencies": {
     "cheerio": "^1.2.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.0.0",
     "groq-sdk": "^1.6.0",
     "node-fetch": "^3.3.2"
   }
