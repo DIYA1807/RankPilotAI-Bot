@@ -21,16 +21,14 @@ export function validateUrl(raw) {
 export function friendlyError(err) {
   const msg = err.message || "";
   if (msg.startsWith("auth:"))
-    return { message: "Authentication failed.", hint: "Check your API key in the .env file." };
+    return { message: "Authentication failed.", hint: "Check GROQ_API_KEY in server/.env." };
   if (msg.startsWith("ratelimit:"))
-    return { message: "Rate limit hit.", hint: "Wait a few seconds and try again." };
+    return { message: "Too many audits.", hint: "Wait a few minutes and try again." };
   if (msg.startsWith("parse:"))
     return { message: msg.replace("parse:", ""), hint: "Try running the audit again." };
   if (msg.startsWith("empty:"))
-    return { message: "Empty response from Claude.", hint: "Try again." };
-  if (msg.includes("fetch") || msg.includes("network") || msg.includes("Failed to fetch"))
-    return { message: "Network error.", hint: "Check your internet connection." };
-  if (msg.includes("API key missing"))
-    return { message: "API key not set.", hint: "Add VITE_ANTHROPIC_API_KEY to your .env file." };
+    return { message: "Empty response from the AI.", hint: "Try again." };
+  if (msg.includes("Failed to fetch") || msg.includes("NetworkError") || msg.includes("network"))
+    return { message: "Can't reach the Rankpilot server.", hint: "Make sure the server is running and VITE_API_URL is correct." };
   return { message: msg, hint: "If this keeps happening, try a different URL." };
 }

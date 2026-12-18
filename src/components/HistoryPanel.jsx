@@ -2,7 +2,7 @@ import { useState } from "react";
 
 const scoreColor = (s) => (s >= 80 ? "#00ff88" : s >= 50 ? "#ffcc00" : "#ff6b6b");
 
-export default function HistoryPanel({ history, onLoad, onClear }) {
+export default function HistoryPanel({ history, onLoad, onClear, onDelete }) {
   const [open, setOpen] = useState(false);
   if (history.length === 0) return null;
 
@@ -53,6 +53,12 @@ export default function HistoryPanel({ history, onLoad, onClear }) {
               <div style={{ textAlign: "right" }}>
                 <div style={{ color: scoreColor(h.score), fontSize: "18px", fontWeight: "bold" }}>{h.score}</div>
                 <div style={{ color: "#333", fontSize: "10px" }}>{h.issues} issues</div>
+                <button
+                  onClick={(e) => { e.stopPropagation(); onDelete(h.id); }}
+                  style={{ background: "none", border: "none", color: "#ff6b6b", fontSize: "10px", fontFamily: "monospace", cursor: "pointer", padding: "2px 0" }}
+                >
+                  Delete
+                </button>
               </div>
             </div>
           ))}
