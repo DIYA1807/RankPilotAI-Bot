@@ -61,7 +61,7 @@ export function buildHtmlReport(result) {
   const sevColor = (s) =>
     s === "critical" ? "#ff6b6b" : s === "warning" ? "#ffcc00" : "#00cfff";
   const catColor = (c) =>
-    ({ Meta: "#00ff88", Content: "#00cfff", OpenGraph: "#bf7fff", Schema: "#ffcc00", Performance: "#ff6b6b", Accessibility: "#ff9f43" }[c] || "#aaa");
+    ({ Meta: "#00ff88", Content: "#00cfff", OpenGraph: "#bf7fff", Schema: "#ffcc00", Performance: "#ff6b6b", Accessibility: "#ff9f43", Technical: "#7dd3fc" }[c] || "#aaa");
 
   const issueRows = (result.issues || [])
     .map(

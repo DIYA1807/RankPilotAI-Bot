@@ -8,7 +8,8 @@ import ExportBar from "./components/ExportBar";
 import HistoryPanel from "./components/HistoryPanel";
 import ErrorBanner from "./components/ErrorBanner";
 
-const CATEGORIES = ["Meta", "Content", "OpenGraph", "Schema", "Performance", "Accessibility"];
+// "Performance" is kept only so audits saved before the deterministic engine can still be filtered.
+const CATEGORIES = ["Meta", "Content", "OpenGraph", "Schema", "Technical", "Accessibility", "Performance"];
 
 export default function App() {
   const [url, setUrl] = useState("");
@@ -201,7 +202,7 @@ export default function App() {
 
             {/* Category filters */}
             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "14px" }}>
-              {["All", ...CATEGORIES].map((f) => (
+              {["All", ...CATEGORIES.filter((c) => result.issues.some((i) => i.category === c))].map((f) => (
                 <button
                   key={f}
                   onClick={() => setActiveFilter(f)}
@@ -232,6 +233,14 @@ export default function App() {
                     <span style={{ color: "#00ff8888" }}>✓ </span>{p}
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* What this audit does not measure */}
+            {result.notMeasured?.length > 0 && (
+              <div style={{ marginTop: "16px", color: "#666", fontSize: "11px", lineHeight: "1.7" }}>
+                <div style={{ letterSpacing: "1px", marginBottom: "4px" }}>NOT MEASURED BY THIS AUDIT</div>
+                {result.notMeasured.map((n, i) => <div key={i}>• {n}</div>)}
               </div>
             )}
           </>

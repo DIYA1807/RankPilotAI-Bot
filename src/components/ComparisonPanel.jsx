@@ -14,7 +14,9 @@ export default function ComparisonPanel({ comparison }) {
   return (
     <div style={{ background: "#0d1117", border: "1px solid #1e2a3a", borderRadius: "8px", padding: "16px 20px", marginBottom: "20px" }}>
       <div style={{ color: "#aaa", fontSize: "11px", marginBottom: "12px" }}>
-        VS PREVIOUS AUDIT ({new Date(previousDate).toLocaleString()}): score was {previousScore}, change {scoreChange > 0 ? "+" : ""}{scoreChange}
+        VS PREVIOUS AUDIT ({new Date(previousDate).toLocaleString()}): {comparison.scoreComparable === false
+          ? `previous score was ${previousScore}, but it was scored by the older AI method, so the change is not comparable`
+          : `score was ${previousScore}, change ${scoreChange > 0 ? "+" : ""}${scoreChange}`}
       </div>
       <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
         {list("RESOLVED", resolved, "#00ff88")}

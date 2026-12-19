@@ -7,6 +7,7 @@ const CAT_COLORS = {
   Schema: "#ffcc00",
   Performance: "#ff6b6b",
   Accessibility: "#ff9f43",
+  Technical: "#7dd3fc",
 };
 
 export default function IssueCard({ issue }) {
