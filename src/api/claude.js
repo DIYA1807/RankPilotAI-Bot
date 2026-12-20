@@ -38,6 +38,25 @@ async function request(path = "", options) {
   return data;
 }
 
+// ---- AI assistant (the server holds the provider key; nothing secret is ever sent to the browser) ----
+async function aiRequest(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_URL}/api/ai${path}`, { ...options, signal: AbortSignal.timeout(90000) });
+  } catch (err) {
+    const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
+    throw Object.assign(new Error(timedOut ? "The AI took too long to answer. Try again." : "Could not reach the server."), { code: timedOut ? "ai_timeout" : "network" });
+  }
+  const data = await readJson(response);
+  if (!response.ok) throw Object.assign(new Error(data?.error || `HTTP ${response.status}`), { code: data?.code || "error", setup: data?.setup });
+  if (!data) throw Object.assign(new Error("No response from server"), { code: "error" });
+  return data;
+}
+
+export const getAiStatus = () => aiRequest("/status");
+export const runAi = (feature, body) =>
+  aiRequest(`/${feature}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
 export const getHistory = () => request();
 export const deleteHistoryItem = (id) => request(`/${id}`, { method: "DELETE" });
 export const getComparison = (id) => request(`/${id}/compare`);

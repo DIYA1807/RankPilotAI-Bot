@@ -6,6 +6,8 @@ import { saveAudit } from "./db.js";
 import { analyzeHtml } from "./utils/seoChecks.js";
 import { generateSummary } from "./utils/aiSummary.js";
 import historyRoutes from "./routes/history.js";
+import { createProvider } from "./ai/provider.js";
+import { createAiRouter } from "./routes/ai.js";
 import { safeFetch, UnsafeUrlError } from "./utils/safeFetch.js";
 import { rateLimit } from "./utils/rateLimit.js";
 
@@ -43,6 +45,11 @@ function setCache(key, data) {
 }
 
 app.use("/api/history", historyRoutes);
+
+// AI assistant features (provider is chosen from the environment; see ai/provider.js)
+const aiProvider = createProvider();
+if (!aiProvider.configured) console.warn(`AI assistant is off: ${aiProvider.info.reason}`);
+app.use("/api/ai", createAiRouter({ provider: aiProvider }));
 
 app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, res) => {
     const { url } = req.body;

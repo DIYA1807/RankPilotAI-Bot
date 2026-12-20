@@ -7,6 +7,7 @@ import IssueCard from "./components/IssueCard";
 import ExportBar from "./components/ExportBar";
 import HistoryPanel from "./components/HistoryPanel";
 import ErrorBanner from "./components/ErrorBanner";
+import AiAssistant from "./components/AiAssistant";
 
 // "Performance" is kept only so audits saved before the deterministic engine can still be filtered.
 const CATEGORIES = ["Meta", "Content", "OpenGraph", "Schema", "Technical", "Accessibility", "Performance"];
@@ -235,6 +236,9 @@ export default function App() {
                 ))}
               </div>
             )}
+
+            {/* AI assistant (optional: shows setup help when the server has no AI provider) */}
+            <AiAssistant key={result.auditId ?? "none"} auditId={result.auditId} issues={result.issues} />
 
             {/* What this audit does not measure */}
             {result.notMeasured?.length > 0 && (

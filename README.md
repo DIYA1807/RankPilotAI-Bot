@@ -28,6 +28,42 @@ Each result lists this under "Not measured by this audit":
 
 Title and description lengths (30–60 and 70–160 characters) are guidelines, not limits set by search engines, which truncate by pixel width.
 
+## AI assistant (optional)
+
+Under every audit, the **AI assistant** section offers five tools. Nothing is sent to a model until you press a Generate button.
+
+| Tool | What you get |
+|---|---|
+| Fix assistant | Each audit finding explained in plain language, a recommendation written for this page, and a copyable code snippet where useful. Severity (Critical / Warning / Info) comes from the audit, not from the AI. |
+| Title ideas | Up to 5 meta titles. Character counts are measured by the server. Duplicates, keyword-stuffed and over-long options are dropped. |
+| Description ideas | The same for meta descriptions. |
+| Content analysis | Measured by code: word count, Flesch readability (English only), headings, most-used words, where your optional keyword appears. Commented on by the AI: readability, keyword use, headings, strengths, weaknesses, content gaps. |
+| Improvement plan | One prioritised list (max 10 steps) that combines the audit findings with the content analysis. Impact and effort are AI estimates. |
+
+The audit score is still produced only by the deterministic engine. The AI never changes it.
+
+### Choosing a provider
+
+The provider is an environment setting, not code. All options use the same OpenAI-style chat API.
+
+| Option | Cost | Where your page text goes |
+|---|---|---|
+| **Ollama** (`AI_PROVIDER=ollama`) | Free, uses your own hardware | Stays on your network |
+| **Groq** (`GROQ_API_KEY`) | Has a free tier | Sent to Groq |
+| **Any OpenAI-compatible service** (`AI_PROVIDER=openai-compatible`) | Depends on the service | Sent to that service |
+
+Free tiers have rate limits and can change or end, so check the provider's current terms. With a cloud provider, generating sends the page's address (without query string), title, description, headings and up to 2,500 characters of its text to that provider. The interface states this before you generate. With no provider configured, the section shows a setup guide and the rest of the app works as before.
+
+```bash
+# Example: local and free
+ollama pull llama3.1
+# server/.env
+AI_PROVIDER=ollama
+AI_MODEL=llama3.1
+```
+
+AI output is treated as untrusted: the server validates the structure, takes severity and issue ids from the audit, measures lengths itself, and drops unsafe code snippets. Suggestions can still be wrong, so review them before publishing. Nothing here measures Google rankings, search volume or keyword difficulty. The provider layer is tested against a fake OpenAI-compatible server, not against live Groq or Ollama.
+
 ## Architecture
 
 | Part | Technology |
@@ -45,6 +81,11 @@ server/routes/history.js   History endpoints
 server/db.js               SQLite access
 server/utils/seoChecks.js  Deterministic extraction, checks and scoring
 server/utils/aiSummary.js  Groq summary with timeout and fallback
+server/ai/provider.js      Replaceable AI provider (Groq, Ollama, OpenAI-compatible)
+server/ai/service.js       AI feature functions with output validation
+server/routes/ai.js        /api/ai/* routes, caching, limits
+server/utils/pageContent.js  Measured content metrics (words, readability, headings)
+src/components/AiAssistant.jsx  AI assistant section
 server/utils/safeFetch.js  SSRF-safe page fetching
 server/utils/rateLimit.js  In-memory rate limiter
 server/utils/issueKeys.js  Audit-to-audit comparison
@@ -86,6 +127,10 @@ Backend (`server/.env`):
 |---|---|
 | `GROQ_API_KEY` | Groq key for the summary. Optional. Never put it in frontend code. |
 | `GROQ_MODEL` | Groq model name. Default `openai/gpt-oss-120b`. |
+| `AI_PROVIDER` | `groq`, `ollama` or `openai-compatible`. Optional: `GROQ_API_KEY` alone selects Groq. |
+| `AI_BASE_URL` | Endpoint for `openai-compatible` (for example `https://host/v1`). Presets exist for Groq and Ollama. |
+| `AI_API_KEY` | Provider key. Server only. Overrides `GROQ_API_KEY`. |
+| `AI_MODEL` | Model name. Required for Ollama and openai-compatible. Overrides `GROQ_MODEL`. |
 | `PORT` | Server port. Default `5000`. |
 | `HOST` | Default `localhost`. Use `0.0.0.0` in Docker or on a host such as Render. |
 | `ALLOWED_ORIGINS` | Comma-separated frontend origins allowed by CORS. Required in production; unset allows any localhost port. |
@@ -102,6 +147,8 @@ Frontend (`.env` in the repository root): `VITE_API_URL`, the backend URL. Defau
 | `GET /api/history` | The 10 most recent audits. |
 | `GET /api/history/:id/compare` | Comparison of an audit with the previous audit of the same URL (`comparison` is `null` for the first one). |
 | `DELETE /api/history/:id` | Delete an audit. |
+| `GET /api/ai/status` | Whether an AI provider is configured, which one, whether it is local, the privacy notice, and the setup guide when it is off. |
+| `POST /api/ai/fix-assistant`, `/titles`, `/descriptions`, `/content-analysis`, `/plan` | Body `{ "auditId": 1, "keyword": "optional", "fresh": false }`. The server reloads the saved audit and re-fetches the page through the same SSRF guard. Results are reused for 1 hour unless `fresh` is true. 12 requests per minute per client. Errors carry a `code` such as `ai_not_configured` (503), `ai_timeout`, `ai_rate_limited`, `ai_bad_output`, `audit_not_found`. |
 
 ## Database
 
@@ -111,13 +158,15 @@ One table, `audits` (`id`, `url`, `score`, `created_at`, `result` as JSON). It i
 
 - Only public `http` / `https` URLs on the default port are fetched. Private, loopback, link-local and similar addresses are rejected, the address is checked at connection time, and every redirect is validated again (max 5).
 - Requests time out after 10 seconds and pages larger than 3 MB are rejected.
-- The AI request contains only the host name, the score and the issue titles. No page content or full URL is sent.
+- The audit summary request contains only the host name, the score and the issue titles. No page content or full URL is sent.
+- The AI assistant sends more (see above), only when you press Generate, and the page text is wrapped as untrusted data in the prompt. Keyword input is limited to 80 characters.
 - The API key stays on the server.
 
 ## Known limitations
 
 - Single-page audits only. There are no user accounts, plans or usage limits yet, and history is shared by everyone using the same server.
 - Pages that build their content with JavaScript are audited from the HTML the server sends, not the rendered page.
+- AI results depend on the model you choose and can be wrong. Content analysis sees at most 2,500 characters of text, and readability is English only. The plan makes two model calls when no content analysis was generated first.
 - The rate limiter and cache are in memory, so they reset on restart and are not shared between several server instances.
 - Dependency audits currently report vulnerabilities in the server's production dependencies. They are tracked for a follow-up and are not fixed in this change.
 
