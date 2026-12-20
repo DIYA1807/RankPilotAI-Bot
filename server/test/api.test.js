@@ -55,13 +55,13 @@ before(async () => {
   process.env.HOST = "127.0.0.1";
   process.env.DB_PATH = DB_PATH;
   process.env.TRUST_PROXY = "1";
-  delete process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "";
   await import("../index.js");
   await new Promise((r) => setTimeout(r, 300));
 });
 
 after(() => {
-  fs.rmSync(tmp, { recursive: true, force: true });
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore on Windows */ }
   setTimeout(() => process.exit(0), 50).unref();
 });
 

@@ -88,7 +88,7 @@ before(async () => {
     PORT: String(APP_PORT), HOST: "127.0.0.1", DB_PATH, TRUST_PROXY: "1",
     AI_PROVIDER: "openai-compatible", AI_BASE_URL: `http://127.0.0.1:${AI_PORT}/v1`, AI_API_KEY: SECRET, AI_MODEL: "fake-model",
   });
-  delete process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "";
   await import("../index.js");
   await new Promise((r) => setTimeout(r, 300));
 
@@ -99,7 +99,7 @@ before(async () => {
 
 after(() => {
   aiServer.close();
-  fs.rmSync(tmp, { recursive: true, force: true });
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore on Windows */ }
   setTimeout(() => process.exit(0), 50).unref();
 });
 
@@ -244,7 +244,7 @@ test("page no longer reachable: clear error, no AI call", async () => {
 test("provider failures become clear errors and never leak the key", async () => {
   const cases = [["429", 429, "ai_rate_limited"], ["401", 502, "ai_auth"], ["500", 502, "ai_unavailable"], ["empty", 502, "ai_bad_output"], ["garbage", 502, "ai_bad_output"]];
   const quiet = console.error;
-  console.error = () => {};
+  console.error = () => { };
   try {
     for (const [mode, status, code] of cases) {
       aiMode = mode;
@@ -264,7 +264,7 @@ test("provider failures become clear errors and never leak the key", async () =>
 test("failed generations are not cached", async () => {
   aiMode = "garbage";
   const quiet = console.error;
-  console.error = () => {};
+  console.error = () => { };
   const failed = await post("descriptions", { auditId, keyword: "never cached" });
   console.error = quiet;
   aiMode = "ok";
