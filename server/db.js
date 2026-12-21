@@ -31,6 +31,10 @@ export function listAudits(limit = 10) {
   return db.prepare("SELECT * FROM audits ORDER BY id DESC LIMIT ?").all(limit).map(toAudit);
 }
 
+export function countAudits() {
+  return Number(db.prepare("SELECT COUNT(*) AS n FROM audits").get().n);
+}
+
 export function getAudit(id) {
   const row = db.prepare("SELECT * FROM audits WHERE id = ?").get(id);
   return row ? toAudit(row) : null;

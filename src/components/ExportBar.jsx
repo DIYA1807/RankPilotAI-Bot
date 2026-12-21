@@ -166,26 +166,26 @@ export default function ExportBar({ result }) {
   };
 
   const btnStyle = (accent) => ({
-    background: "#0d1117",
+    background: "#111826",
     color: accent,
     border: `1px solid ${accent}44`,
     borderRadius: "5px",
     padding: "7px 14px",
     fontSize: "11px",
-    fontFamily: "monospace",
+    fontFamily: "inherit",
     cursor: "pointer",
     transition: "all 0.15s",
   });
 
   return (
     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "20px", alignItems: "center" }}>
-      <span style={{ color: "#333", fontSize: "11px", marginRight: "4px" }}>EXPORT:</span>
-      <button onClick={copyReport} style={btnStyle(copied ? "#00ff88" : "#aaa")}>
+      <span style={{ color: "#5b6577", fontSize: "11px", marginRight: "4px" }}>EXPORT:</span>
+      <button onClick={copyReport} style={btnStyle(copied ? "#34d399" : "#aaa")}>
         {copied ? "✓ COPIED!" : "⎘ Copy Report"}
       </button>
-      <button onClick={downloadJson} style={btnStyle("#bf7fff")}>↓ JSON</button>
-      <button onClick={downloadHtml} style={btnStyle("#00cfff")}>↓ HTML Report</button>
-      <button onClick={downloadPdf} style={btnStyle("#ff6b6b")}>↓ PDF</button>
+      <button onClick={downloadJson} style={btnStyle("#a78bfa")}>↓ JSON</button>
+      <button onClick={downloadHtml} style={btnStyle("#38bdf8")}>↓ HTML Report</button>
+      <button onClick={downloadPdf} style={btnStyle("#f87171")}>↓ PDF</button>
     </div>
   );
 }

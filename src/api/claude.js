@@ -1,5 +1,6 @@
 // Backend URL: set VITE_API_URL in .env (e.g. VITE_API_URL=https://api.yoursite.com) for production
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+export const API_BASE_URL = API_URL; // shown on the Settings page
 
 async function readJson(response) {
   try {
@@ -60,3 +61,12 @@ export const runAi = (feature, body) =>
 export const getHistory = () => request();
 export const deleteHistoryItem = (id) => request(`/${id}`, { method: "DELETE" });
 export const getComparison = (id) => request(`/${id}/compare`);
+
+// ---- dashboard data (read-only, computed by the server from stored audits) ----
+export const getStats = () => request("/stats");
+export const getHistorySummary = (limit = 500) => request(`/summary?limit=${limit}`);
+// One stored audit, in the same shape the Audit page uses for a fresh result
+export const getAuditById = async (id) => {
+  const row = await request(`/${id}`);
+  return { ...row.full, auditId: row.id, createdAt: row.createdAt };
+};

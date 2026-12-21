@@ -122,6 +122,41 @@ export function buildHtmlReport(result) {
 </html>`;
 }
 
+// Short version of a report, for pasting into a message or ticket
+export function buildSummaryText(result) {
+  const issues = result.issues || [];
+  const count = (s) => issues.filter((i) => i.severity === s).length;
+  const critical = issues.filter((i) => i.severity === "critical").slice(0, 5);
+  const lines = [
+    `${BRAND} - SEO audit summary`,
+    `URL: ${result.url}`,
+    `Score: ${result.score}/100`,
+    `Issues: ${issues.length} (Critical ${count("critical")}, Warning ${count("warning")}, Info ${count("info")})`,
+  ];
+  if (result.summary) lines.push("", result.summary);
+  if (critical.length) lines.push("", "Top critical issues:", ...critical.map((i) => `- ${i.title}`));
+  return lines.join("\n");
+}
+
+// Clipboard copy that also works on plain-http pages; resolves to true when the text was copied
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const area = Object.assign(document.createElement("textarea"), { value: text });
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
 export function downloadFile(content, filename, type) {
   const blob = new Blob([content], { type });
   const a = document.createElement("a");

@@ -64,6 +64,10 @@ AI_MODEL=llama3.1
 
 AI output is treated as untrusted: the server validates the structure, takes severity and issue ids from the audit, measures lengths itself, and drops unsafe code snippets. Suggestions can still be wrong, so review them before publishing. Nothing here measures Google rankings, search volume or keyword difficulty. The provider layer is tested against a fake OpenAI-compatible server, not against live Groq or Ollama.
 
+## Dashboard
+
+Pages (sidebar, hash routes): Overview, Website Audit, AI SEO Assistant, SEO Analytics, Audit History, Reports, Settings. Every number comes from `/api/history/stats` and saved audits; nothing is hardcoded. Websites are grouped by hostname (without `www.`). Scores, averages and trends use only audits made with the rule-based engine (`deterministic-v1`); older AI-scored audits are listed but left out of scores. Charts are plain SVG, so there are no new dependencies.
+
 ## Architecture
 
 | Part | Technology |
@@ -75,9 +79,10 @@ AI output is treated as untrusted: the server validates the structure, takes sev
 | Database | SQLite via Node's built-in `node:sqlite` (needs Node 22+) |
 
 ```
-src/                       React app (App.jsx, components/, api/, utils/)
+src/                       React app: App.jsx (hash routing), pages/ (7 dashboard pages), components/, hooks/, api/, utils/, styles.css
 server/index.js            Express app, POST /api/audit, cache, CORS
-server/routes/history.js   History endpoints
+server/routes/history.js   History endpoints (list, summary, stats, get, compare, delete)
+server/utils/stats.js      Dashboard statistics computed from saved audits
 server/db.js               SQLite access
 server/utils/seoChecks.js  Deterministic extraction, checks and scoring
 server/utils/aiSummary.js  Groq summary with timeout and fallback
@@ -145,6 +150,9 @@ Frontend (`.env` in the repository root): `VITE_API_URL`, the backend URL. Defau
 |---|---|
 | `POST /api/audit` | Body `{ "url": "https://example.com" }`. Returns the audit. Limited to 10 requests per minute per client. |
 | `GET /api/history` | The 10 most recent audits. |
+| `GET /api/history/summary?limit=` | Light list of saved audits (id, url, score, date, issue counts, scoring method). Default 200, max 1000. |
+| `GET /api/history/stats` | Dashboard numbers computed from saved audits: totals, average score, critical issues, trend, improvement, category health. Looks at the newest 1000 audits. |
+| `GET /api/history/:id` | One full saved audit (404 if missing). |
 | `GET /api/history/:id/compare` | Comparison of an audit with the previous audit of the same URL (`comparison` is `null` for the first one). |
 | `DELETE /api/history/:id` | Delete an audit. |
 | `GET /api/ai/status` | Whether an AI provider is configured, which one, whether it is local, the privacy notice, and the setup guide when it is off. |

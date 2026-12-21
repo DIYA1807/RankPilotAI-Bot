@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { getAiStatus, runAi } from "../api/claude";
 
-const AI = "#bf7fff";
-const SEV = { critical: "#ff6b6b", warning: "#ffcc00", info: "#00cfff" };
-const LEVEL = { high: "#ff6b6b", medium: "#ffcc00", low: "#00cfff" };
-const EFFORT = { low: "#00ff88", medium: "#ffcc00", high: "#ff6b6b" };
-const LENGTH = { ok: "#00ff88", short: "#ffcc00", long: "#ffcc00" };
+const AI = "#a78bfa";
+const SEV = { critical: "#f87171", warning: "#fbbf24", info: "#38bdf8" };
+const LEVEL = { high: "#f87171", medium: "#fbbf24", low: "#38bdf8" };
+const EFFORT = { low: "#34d399", medium: "#fbbf24", high: "#f87171" };
+const LENGTH = { ok: "#34d399", short: "#fbbf24", long: "#fbbf24" };
 
 const TABS = [
   { id: "fix-assistant", label: "Fix assistant", blurb: "Explains each audit finding in plain language and suggests a fix written for this page.", keyword: false },
@@ -15,8 +15,8 @@ const TABS = [
   { id: "plan", label: "Improvement plan", blurb: "One prioritised to-do list that combines the audit findings with the content analysis.", keyword: true },
 ];
 
-const box = { background: "#0d1117", border: "1px solid #1e2a3a", borderRadius: "6px", padding: "12px 16px" };
-const label = { color: "#777", fontSize: "10px", letterSpacing: "1px", marginBottom: "6px" };
+const box = { background: "#111826", border: "1px solid #1f2a3d", borderRadius: "6px", padding: "12px 16px" };
+const label = { color: "#8f9ab0", fontSize: "10px", letterSpacing: "1px", marginBottom: "6px" };
 const chip = (color) => ({ color, border: `1px solid ${color}44`, borderRadius: "3px", padding: "2px 7px", fontSize: "10px", textTransform: "uppercase" });
 
 function CopyButton({ text, name = "COPY" }) {
@@ -37,9 +37,9 @@ function CopyButton({ text, name = "COPY" }) {
     }
     setTimeout(() => setState("idle"), 1600);
   };
-  const color = state === "failed" ? "#ff6b6b" : "#00ff88";
+  const color = state === "failed" ? "#f87171" : "#34d399";
   return (
-    <button onClick={copy} aria-label={`${name} to clipboard`} style={{ background: "transparent", color, border: `1px solid ${color}55`, borderRadius: "4px", padding: "3px 9px", fontSize: "10px", fontFamily: "monospace", cursor: "pointer", whiteSpace: "nowrap" }}>
+    <button onClick={copy} aria-label={`${name} to clipboard`} style={{ background: "transparent", color, border: `1px solid ${color}55`, borderRadius: "4px", padding: "3px 9px", fontSize: "10px", fontFamily: "inherit", cursor: "pointer", whiteSpace: "nowrap" }}>
       {state === "done" ? "✓ COPIED" : state === "failed" ? "COPY FAILED" : name}
     </button>
   );
@@ -47,14 +47,14 @@ function CopyButton({ text, name = "COPY" }) {
 
 const Snippet = ({ code }) => (
   <div style={{ position: "relative", marginTop: "8px" }}>
-    <pre style={{ background: "#0a0f1a", color: "#7dd3fc", fontSize: "11px", fontFamily: "monospace", padding: "10px 12px", paddingRight: "70px", borderRadius: "4px", overflowX: "auto", whiteSpace: "pre-wrap", border: "1px solid #1e3a5a", margin: 0 }}>{code}</pre>
+    <pre style={{ background: "#0e1420", color: "#7dd3fc", fontSize: "11px", fontFamily: "monospace", padding: "10px 12px", paddingRight: "70px", borderRadius: "4px", overflowX: "auto", whiteSpace: "pre-wrap", border: "1px solid #1e3a5a", margin: 0 }}>{code}</pre>
     <div style={{ position: "absolute", top: "6px", right: "6px" }}><CopyButton text={code} /></div>
   </div>
 );
 
 function FixResults({ data }) {
   const groups = ["critical", "warning", "info"].map((s) => [s, data.items.filter((i) => i.severity === s)]).filter(([, items]) => items.length);
-  if (!groups.length) return <div style={{ color: "#00ff88", fontSize: "12px" }}>✓ The audit found nothing to fix on this page.</div>;
+  if (!groups.length) return <div style={{ color: "#34d399", fontSize: "12px" }}>✓ The audit found nothing to fix on this page.</div>;
   return (
     <div>
       {groups.map(([sev, items]) => (
@@ -64,8 +64,8 @@ function FixResults({ data }) {
             <div key={i.id} style={{ ...box, borderLeft: `3px solid ${SEV[sev]}`, marginBottom: "8px" }}>
               <div style={{ color: "#e0e0e0", fontSize: "13px", marginBottom: "6px" }}>{i.title}</div>
               <p style={{ color: "#aaa", fontSize: "12px", lineHeight: "1.7", margin: "0 0 8px" }}>{i.explanation}</p>
-              <div style={{ background: "#0a1a10", border: "1px solid #00ff8822", borderRadius: "4px", padding: "8px 12px" }}>
-                <span style={{ color: "#00ff88", fontSize: "11px" }}>✦ FOR THIS PAGE: </span>
+              <div style={{ background: "#0a1a10", border: "1px solid #34d39922", borderRadius: "4px", padding: "8px 12px" }}>
+                <span style={{ color: "#34d399", fontSize: "11px" }}>✦ FOR THIS PAGE: </span>
                 <span style={{ color: "#ccc", fontSize: "11px", lineHeight: "1.7" }}>{i.recommendation}</span>
               </div>
               {i.snippet && <Snippet code={i.snippet} />}
@@ -73,7 +73,7 @@ function FixResults({ data }) {
           ))}
         </div>
       ))}
-      {data.unexplained?.length > 0 && <div style={{ color: "#777", fontSize: "11px" }}>{data.unexplained.length} finding(s) got no AI explanation. Their standard fixes are in the issue list above.</div>}
+      {data.unexplained?.length > 0 && <div style={{ color: "#8f9ab0", fontSize: "11px" }}>{data.unexplained.length} finding(s) got no AI explanation. Their standard fixes are in the issue list above.</div>}
     </div>
   );
 }
@@ -95,7 +95,7 @@ function MetaResults({ data, unit }) {
           </div>
           <div style={{ display: "flex", gap: "8px", alignItems: "center", marginTop: "8px", flexWrap: "wrap" }}>
             <span style={chip(LENGTH[s.status])}>{s.length} characters{s.status === "ok" ? "" : ` · ${s.status}`}</span>
-            {s.reason && <span style={{ color: "#777", fontSize: "11px" }}>{s.reason}</span>}
+            {s.reason && <span style={{ color: "#8f9ab0", fontSize: "11px" }}>{s.reason}</span>}
           </div>
         </div>
       ))}
@@ -107,7 +107,7 @@ const Fact = ({ name, value, note }) => (
   <div style={{ ...box, flex: "1 1 150px" }}>
     <div style={label}>{name}</div>
     <div style={{ color: "#fff", fontSize: "18px", fontWeight: "bold" }}>{value}</div>
-    {note && <div style={{ color: "#666", fontSize: "10px", marginTop: "4px", lineHeight: "1.5" }}>{note}</div>}
+    {note && <div style={{ color: "#8590a3", fontSize: "10px", marginTop: "4px", lineHeight: "1.5" }}>{note}</div>}
   </div>
 );
 
@@ -120,7 +120,7 @@ function ContentResults({ data }) {
   const yes = (v) => (v ? "✓" : "✗");
   return (
     <div>
-      <div style={{ color: "#00ff88", fontSize: "11px", letterSpacing: "1px", marginBottom: "8px" }}>MEASURED FROM THE PAGE</div>
+      <div style={{ color: "#34d399", fontSize: "11px", letterSpacing: "1px", marginBottom: "8px" }}>MEASURED FROM THE PAGE</div>
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "10px" }}>
         <Fact name="WORDS" value={m.wordCount.toLocaleString()} note={m.thinContent ? "Under 300 words: thin content" : null} />
         <Fact name="READABILITY" value={r.fleschReadingEase ?? "n/a"} note={r.fleschReadingEase != null ? `Flesch score, ${r.label}` : r.note} />
@@ -154,8 +154,8 @@ function ContentResults({ data }) {
       ))}
       {(a.contentQuality.strengths.length > 0 || a.contentQuality.weaknesses.length > 0) && (
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
-          <div style={{ ...box, flex: "1 1 240px" }}><div style={{ ...label, color: "#00ff88" }}>STRENGTHS</div><Bullets items={a.contentQuality.strengths} /></div>
-          <div style={{ ...box, flex: "1 1 240px" }}><div style={{ ...label, color: "#ffcc00" }}>WEAKNESSES</div><Bullets items={a.contentQuality.weaknesses} /></div>
+          <div style={{ ...box, flex: "1 1 240px" }}><div style={{ ...label, color: "#34d399" }}>STRENGTHS</div><Bullets items={a.contentQuality.strengths} /></div>
+          <div style={{ ...box, flex: "1 1 240px" }}><div style={{ ...label, color: "#fbbf24" }}>WEAKNESSES</div><Bullets items={a.contentQuality.weaknesses} /></div>
         </div>
       )}
       {a.missingOpportunities.length > 0 && (
@@ -171,7 +171,7 @@ function ContentResults({ data }) {
           <div style={{ color: "#888", fontSize: "11px", lineHeight: "1.6" }}>{o.reason}</div>
         </div>
       ))}
-      <div style={{ color: "#666", fontSize: "11px", marginTop: "8px" }}>{data.notMeasured}</div>
+      <div style={{ color: "#8590a3", fontSize: "11px", marginTop: "8px" }}>{data.notMeasured}</div>
     </div>
   );
 }
@@ -195,7 +195,7 @@ function PlanResults({ data, issuesById }) {
           </div>
         </div>
       ))}
-      <div style={{ color: "#666", fontSize: "11px" }}>Impact and effort are the AI's estimates, not measurements, and say nothing about search rankings.</div>
+      <div style={{ color: "#8590a3", fontSize: "11px" }}>Impact and effort are the AI's estimates, not measurements, and say nothing about search rankings.</div>
     </div>
   );
 }
@@ -203,12 +203,12 @@ function PlanResults({ data, issuesById }) {
 function SetupCard({ status }) {
   const [intro, ...options] = status.setup || [];
   return (
-    <div style={{ ...box, borderLeft: "3px solid #ffcc00" }}>
-      <div style={{ color: "#ffcc00", fontSize: "12px", marginBottom: "8px" }}>AI features are switched off on this server</div>
+    <div style={{ ...box, borderLeft: "3px solid #fbbf24" }}>
+      <div style={{ color: "#fbbf24", fontSize: "12px", marginBottom: "8px" }}>AI features are switched off on this server</div>
       <div style={{ color: "#888", fontSize: "11px", marginBottom: "8px" }}>{status.reason}</div>
       <div style={{ color: "#aaa", fontSize: "12px", marginBottom: "6px" }}>{intro}</div>
       {options.map((o, i) => <div key={i} style={{ color: "#999", fontSize: "11px", lineHeight: "1.8", marginTop: "4px" }}>• {o}</div>)}
-      <div style={{ color: "#666", fontSize: "11px", marginTop: "10px" }}>The audit, history and exports above work without it.</div>
+      <div style={{ color: "#8590a3", fontSize: "11px", marginTop: "10px" }}>The audit, history and exports above work without it.</div>
     </div>
   );
 }
@@ -253,19 +253,19 @@ export default function AiAssistant({ auditId, issues = [] }) {
   const unavailable = !auditId;
 
   return (
-    <section aria-label="AI assistant" style={{ marginTop: "28px", border: `1px solid ${AI}33`, borderRadius: "10px", padding: "18px 20px", background: "#0a0d14" }}>
+    <section aria-label="AI assistant" style={{ marginTop: "28px", border: `1px solid ${AI}33`, borderRadius: "10px", padding: "18px 20px", background: "#0e1420" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
         <div>
           <div style={{ color: AI, fontSize: "11px", letterSpacing: "3px" }}>✦ AI ASSISTANT</div>
-          <div style={{ color: "#666", fontSize: "11px", marginTop: "3px" }}>Suggestions written by an AI model from this page's audit and content</div>
+          <div style={{ color: "#8590a3", fontSize: "11px", marginTop: "3px" }}>Suggestions written by an AI model from this page's audit and content</div>
         </div>
-        {info?.configured && <span style={chip(info.local ? "#00ff88" : "#ffcc00")}>{info.provider} · {info.model} · {info.local ? "local" : "external"}</span>}
+        {info?.configured && <span style={chip(info.local ? "#34d399" : "#fbbf24")}>{info.provider} · {info.model} · {info.local ? "local" : "external"}</span>}
       </div>
 
-      {status.state === "loading" && <div style={{ color: "#777", fontSize: "12px" }}>Checking AI setup…</div>}
-      {status.state === "error" && <div role="alert" style={{ color: "#ff6b6b", fontSize: "12px" }}>✗ Could not check the AI setup: {status.message}</div>}
+      {status.state === "loading" && <div style={{ color: "#8f9ab0", fontSize: "12px" }}>Checking AI setup…</div>}
+      {status.state === "error" && <div role="alert" style={{ color: "#f87171", fontSize: "12px" }}>✗ Could not check the AI setup: {status.message}</div>}
       {info && !info.configured && <SetupCard status={info} />}
-      {unavailable && info?.configured && <div style={{ color: "#ffcc00", fontSize: "12px" }}>AI features need a saved audit, and this one could not be saved. Run the audit again.</div>}
+      {unavailable && info?.configured && <div style={{ color: "#fbbf24", fontSize: "12px" }}>AI features need a saved audit, and this one could not be saved. Run the audit again.</div>}
 
       {info?.configured && !unavailable && (
         <>
@@ -276,7 +276,7 @@ export default function AiAssistant({ auditId, issues = [] }) {
           <div role="tablist" aria-label="AI tools" style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "14px" }}>
             {TABS.map((t) => (
               <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-                style={{ background: tab === t.id ? AI : "#0d1117", color: tab === t.id ? "#060910" : "#888", border: "1px solid #1e2a3a", borderRadius: "4px", padding: "5px 12px", fontSize: "11px", fontFamily: "monospace", cursor: "pointer", fontWeight: tab === t.id ? "bold" : "normal" }}>
+                style={{ background: tab === t.id ? AI : "#111826", color: tab === t.id ? "#0b0f17" : "#888", border: "1px solid #1f2a3d", borderRadius: "4px", padding: "5px 12px", fontSize: "11px", fontFamily: "inherit", cursor: "pointer", fontWeight: tab === t.id ? "bold" : "normal" }}>
                 {t.label}{runs[t.id]?.data ? " ✓" : ""}
               </button>
             ))}
@@ -287,18 +287,18 @@ export default function AiAssistant({ auditId, issues = [] }) {
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "14px" }}>
               {current.keyword && (
                 <input value={keyword} maxLength={80} onChange={(e) => setKeyword(e.target.value)} placeholder="Target keyword (optional)" aria-label="Target keyword (optional)"
-                  style={{ flex: "1 1 220px", background: "#0d1117", border: "1px solid #1e2a3a", borderRadius: "6px", color: "#e0e0e0", padding: "9px 12px", fontSize: "12px", fontFamily: "monospace", outline: "none" }} />
+                  style={{ flex: "1 1 220px", background: "#111826", border: "1px solid #1f2a3d", borderRadius: "6px", color: "#e0e0e0", padding: "9px 12px", fontSize: "12px", fontFamily: "inherit", outline: "none" }} />
               )}
               <button onClick={() => generate(tab, !!run.data)} disabled={run.loading}
-                style={{ background: run.loading ? "#1a1a2e" : AI, color: run.loading ? "#555" : "#060910", border: "none", borderRadius: "6px", padding: "9px 20px", fontSize: "12px", fontWeight: "bold", fontFamily: "monospace", cursor: run.loading ? "not-allowed" : "pointer" }}>
+                style={{ background: run.loading ? "#1f2a3d" : AI, color: run.loading ? "#7d889c" : "#0b0f17", border: "none", borderRadius: "6px", padding: "9px 20px", fontSize: "12px", fontWeight: "bold", fontFamily: "inherit", cursor: run.loading ? "not-allowed" : "pointer" }}>
                 {run.loading ? "GENERATING…" : run.data ? "↻ REGENERATE" : "✦ GENERATE"}
               </button>
             </div>
 
-            {run.loading && <div role="status" style={{ color: "#777", fontSize: "12px", marginBottom: "10px" }}>The AI is working on this. It can take up to 30 seconds{tab === "plan" ? " (the plan may also run the content analysis)" : ""}.</div>}
+            {run.loading && <div role="status" style={{ color: "#8f9ab0", fontSize: "12px", marginBottom: "10px" }}>The AI is working on this. It can take up to 30 seconds{tab === "plan" ? " (the plan may also run the content analysis)" : ""}.</div>}
             {run.error && (
-              <div role="alert" style={{ ...box, borderLeft: "3px solid #ff6b6b", marginBottom: "10px" }}>
-                <div style={{ color: "#ff6b6b", fontSize: "12px" }}>✗ {run.error.message}</div>
+              <div role="alert" style={{ ...box, borderLeft: "3px solid #f87171", marginBottom: "10px" }}>
+                <div style={{ color: "#f87171", fontSize: "12px" }}>✗ {run.error.message}</div>
                 {run.error.code === "ai_not_configured" && <div style={{ color: "#888", fontSize: "11px", marginTop: "6px" }}>Ask the server administrator to set up an AI provider.</div>}
                 {["ai_rate_limited", "ai_timeout", "ai_unavailable", "ai_bad_output", "network"].includes(run.error.code) && <div style={{ color: "#888", fontSize: "11px", marginTop: "6px" }}>Press the button to try again.</div>}
               </div>
@@ -306,7 +306,7 @@ export default function AiAssistant({ auditId, issues = [] }) {
 
             {run.data && (
               <div>
-                <div style={{ color: "#666", fontSize: "10px", marginBottom: "10px" }}>
+                <div style={{ color: "#8590a3", fontSize: "10px", marginBottom: "10px" }}>
                   Generated by {run.data.provider} ({run.data.model}){run.data.keyword ? ` for keyword "${run.data.keyword}"` : ""}{run.data.fromCache ? " · saved result: press Regenerate for new ideas" : ""}
                 </div>
                 {tab === "fix-assistant" && <FixResults data={run.data} />}
@@ -318,7 +318,7 @@ export default function AiAssistant({ auditId, issues = [] }) {
             )}
           </div>
 
-          <div style={{ color: "#555", fontSize: "10px", lineHeight: "1.7", marginTop: "16px" }}>
+          <div style={{ color: "#7d889c", fontSize: "10px", lineHeight: "1.7", marginTop: "16px" }}>
             AI suggestions can be wrong. Check them against your page before publishing. They are not measurements and do not predict search rankings.
           </div>
         </>
