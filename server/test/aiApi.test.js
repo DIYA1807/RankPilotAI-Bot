@@ -7,6 +7,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { signInForTests } from "./authHelper.js";
 
 const APP_PORT = 5072;
 const AI_PORT = 5081;
@@ -91,6 +92,7 @@ before(async () => {
   process.env.GROQ_API_KEY = "";
   await import("../index.js");
   await new Promise((r) => setTimeout(r, 300));
+  await signInForTests(BASE, { dbPath: DB_PATH });
 
   pages.set("https://blog.example.com/shears?ref=SECRETREF", { body: pageHtml() });
   const result = await audit("https://blog.example.com/shears?ref=SECRETREF");

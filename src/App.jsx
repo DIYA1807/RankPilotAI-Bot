@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getAuditById } from "./api/claude";
-import { useHashRoute, NAV } from "./hooks/useHashRoute";
+import { useHashRoute, NAV, AUTH_PAGES, PAGE_TITLES } from "./hooks/useHashRoute";
 import { useAudit } from "./hooks/useAudit";
+import { useAuth } from "./hooks/useAuth";
 import Shell from "./components/Shell";
 import OverviewPage from "./pages/OverviewPage";
 import AuditPage from "./pages/AuditPage";
@@ -10,16 +11,53 @@ import AnalyticsPage from "./pages/AnalyticsPage";
 import HistoryPage from "./pages/HistoryPage";
 import ReportsPage from "./pages/ReportsPage";
 import SettingsPage from "./pages/SettingsPage";
+import ProfilePage from "./pages/ProfilePage";
+import { LoginPage, SignupPage, ForgotPasswordPage, ResetPasswordPage } from "./pages/AuthPages";
+import { ErrorState } from "./components/ui";
+
+// Pages that need an account. The Website Audit page stays public.
+const PRIVATE_PAGES = [...NAV.map((n) => n.id).filter((id) => id !== "audit"), "profile"];
 
 export default function App() {
+  const auth = useAuth();
+  const { user, loading } = auth;
   const { page, params, navigate } = useHashRoute();
   const audit = useAudit();
   const [notice, setNotice] = useState(null);
+  const lastUserId = useRef(null);
+  const justSignedOut = useRef(false); // an explicit sign-out should not remember the page as "next"
+
+  const isAuthPage = AUTH_PAGES.includes(page);
+  const needsLogin = !user && !isAuthPage && page !== "audit";
+  const leavingAuthPage = Boolean(user) && isAuthPage && page !== "reset-password";
 
   useEffect(() => {
-    document.title = `${NAV.find((n) => n.id === page)?.label} · RankPilot AI`;
+    document.title = `${PAGE_TITLES[page]} · RankPilot AI`;
     setNotice(null);
   }, [page]);
+
+  // After signing out or switching account, do not leave the last person's audit on screen
+  useEffect(() => {
+    if (lastUserId.current && lastUserId.current !== user?.id) audit.reset();
+    lastUserId.current = user?.id ?? null;
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Signed-out visitors go to the sign-in page; signed-in users never see it
+  useEffect(() => {
+    if (loading) return;
+    if (user) justSignedOut.current = false;
+    if (needsLogin) {
+      const skipNext = page === "overview" || justSignedOut.current;
+      justSignedOut.current = false; // only the redirect right after signing out skips "next"
+      navigate("login", skipNext ? undefined : { next: page });
+    } else if (leavingAuthPage) navigate(PRIVATE_PAGES.includes(params.next) || params.next === "audit" ? params.next : "overview");
+  }, [loading, needsLogin, leavingAuthPage, page, params.next, navigate]);
+
+  const signOut = async () => {
+    justSignedOut.current = true;
+    await auth.logout();
+    navigate("login");
+  };
 
   // Open a saved audit in the Website Audit page (used by Overview, History and Reports)
   const openAudit = async (id) => {
@@ -31,8 +69,23 @@ export default function App() {
     }
   };
 
+  if (loading) {
+    return <div className="auth-page"><div className="row" role="status"><span className="spinner" /> Loading…</div></div>;
+  }
+  if (auth.loadError) {
+    return <div className="auth-page"><div className="auth-card card"><ErrorState message={auth.loadError} onRetry={auth.refresh} /></div></div>;
+  }
+  if (needsLogin || leavingAuthPage) return null; // the redirect above is already on its way
+
+  if (isAuthPage) {
+    if (page === "login") return <LoginPage auth={auth} params={params} />;
+    if (page === "signup") return <SignupPage auth={auth} params={params} />;
+    if (page === "forgot-password") return <ForgotPasswordPage />;
+    return <ResetPasswordPage params={params} />;
+  }
+
   return (
-    <Shell page={page}>
+    <Shell page={page} user={user} onSignOut={signOut}>
       {notice && (
         <div className="notice error" role="alert" style={{ marginBottom: 16 }}>
           <div className="row spread"><span>✗ {notice}</span><button className="btn sm ghost" onClick={() => setNotice(null)}>Dismiss</button></div>
@@ -45,6 +98,7 @@ export default function App() {
       {page === "history" && <HistoryPage onOpen={openAudit} onDeleted={audit.forget} />}
       {page === "reports" && <ReportsPage params={params} navigate={navigate} onOpen={openAudit} />}
       {page === "settings" && <SettingsPage onCleared={audit.forget} />}
+      {page === "profile" && <ProfilePage auth={auth} />}
     </Shell>
   );
 }

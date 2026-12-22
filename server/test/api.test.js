@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { signInForTests } from "./authHelper.js";
 
 const PORT = 5071;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -58,6 +59,7 @@ before(async () => {
   process.env.GROQ_API_KEY = "";
   await import("../index.js");
   await new Promise((r) => setTimeout(r, 300));
+  await signInForTests(BASE, { dbPath: DB_PATH });
 });
 
 after(() => {

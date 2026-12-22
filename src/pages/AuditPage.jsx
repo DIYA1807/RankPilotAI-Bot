@@ -1,3 +1,4 @@
+import { useAuth } from "../hooks/useAuth";
 import { useEffect, useState } from "react";
 import ScoreRing from "../components/ScoreRing";
 import IssueCard from "../components/IssueCard";
@@ -15,6 +16,7 @@ const SEVERITIES = [
 ];
 
 export default function AuditPage({ audit, navigate }) {
+  const { user } = useAuth();
   const { url, setUrl, urlError, loading, result, error, log, comparison, run } = audit;
   const [filter, setFilter] = useState("All");
   useEffect(() => { setFilter("All"); }, [result?.auditId, result?.url]);
@@ -62,15 +64,21 @@ export default function AuditPage({ audit, navigate }) {
         <div className="stack" style={{ marginTop: 16 }}>
           <div className="row spread">
             <ExportBar result={result} />
-            <button
-              className="btn"
-              style={{ borderColor: "var(--ai)", color: "var(--ai)" }}
-              disabled={!result.auditId}
-              title={result.auditId ? "Open the AI assistant for this audit" : "This audit could not be saved, so AI features are unavailable"}
-              onClick={() => navigate("assistant", { audit: result.auditId })}
-            >
-              ✦ Improve with AI
-            </button>
+            {user ? (
+              <button
+                className="btn"
+                style={{ borderColor: "var(--ai)", color: "var(--ai)" }}
+                disabled={!result.auditId}
+                title={result.auditId ? "Open the AI assistant for this audit" : "This audit could not be saved, so AI features are unavailable"}
+                onClick={() => navigate("assistant", { audit: result.auditId })}
+              >
+                ✦ Improve with AI
+              </button>
+            ) : (
+              <a className="btn" style={{ borderColor: "var(--ai)", color: "var(--ai)" }} href="#/signup?next=assistant" title="Audits are saved and the AI assistant is available with an account">
+                Sign in to save and use AI
+              </a>
+            )}
           </div>
 
           <ComparisonPanel comparison={comparison} />

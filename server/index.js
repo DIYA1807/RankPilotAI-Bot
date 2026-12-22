@@ -10,6 +10,8 @@ import { createProvider } from "./ai/provider.js";
 import { createAiRouter } from "./routes/ai.js";
 import { safeFetch, UnsafeUrlError } from "./utils/safeFetch.js";
 import { rateLimit } from "./utils/rateLimit.js";
+import { createAuthRouter } from "./routes/auth.js";
+import { attachUser, csrfGuard, originGuard, httpsOnlyInProduction, securityHeaders } from "./auth/middleware.js";
 
 dotenv.config();
 
@@ -23,8 +25,19 @@ if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PRO
 const allowedOrigins = process.env.ALLOWED_ORIGINS
     ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim())
     : /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
-app.use(cors({ origin: allowedOrigins }));
+if (process.env.NODE_ENV === "production") {
+    // Cookies are sent with credentials, so production must name the exact frontend origin(s).
+    if (!process.env.ALLOWED_ORIGINS) throw new Error("ALLOWED_ORIGINS is required when NODE_ENV=production (e.g. https://yoursite.com).");
+    if (!process.env.TRUST_PROXY) console.warn("NODE_ENV=production without TRUST_PROXY: behind a proxy every request will look like plain HTTP and be refused.");
+}
+const isAllowedOrigin = (origin) => (Array.isArray(allowedOrigins) ? allowedOrigins.includes(origin) : allowedOrigins.test(origin));
+app.use(securityHeaders);
+app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use(httpsOnlyInProduction);
 app.use(express.json({ limit: "10kb" }));
+app.use(attachUser); // sets req.user when a valid session cookie is present (never rejects)
+app.use(originGuard(isAllowedOrigin));
+app.use(csrfGuard);
 
 // The audit itself is deterministic (utils/seoChecks.js). Groq only writes the summary,
 // so the server also starts and audits without a key; summaries then use built-in fallback text.
@@ -44,6 +57,7 @@ function setCache(key, data) {
     cache.set(key, { data, timestamp: Date.now() });
 }
 
+app.use("/api/auth", createAuthRouter());
 app.use("/api/history", historyRoutes);
 
 // AI assistant features (provider is chosen from the environment; see ai/provider.js)
@@ -56,7 +70,9 @@ app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, 
     if (!url || typeof url !== "string" || url.length > 2000) return res.status(400).json({ error: "URL is required" });
 
     try {
-        const cached = cache.get(url);
+        // The cache is per user: a cached result carries that user's own auditId.
+        const cacheKey = `${req.user?.id ?? "anon"}:${url}`;
+        const cached = cache.get(cacheKey);
         if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
             return res.json({ ...cached.data, fromCache: true });
         }
@@ -103,14 +119,17 @@ app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, 
             notMeasured: analysis.notMeasured,
         };
 
-        // A database problem must not fail an audit that already worked
-        try {
-            parsed.auditId = saveAudit({ ...parsed, url });
-        } catch (dbErr) {
-            console.error("Could not save audit:", dbErr);
+        // Only signed-in users get the audit saved (private history, AI assistant).
+        // A database problem must not fail an audit that already worked.
+        if (req.user) {
+            try {
+                parsed.auditId = saveAudit({ ...parsed, url }, req.user.id);
+            } catch (dbErr) {
+                console.error("Could not save audit:", dbErr);
+            }
         }
 
-        setCache(url, parsed);
+        setCache(cacheKey, parsed);
 
         res.json(parsed);
     } catch (err) {

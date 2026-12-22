@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { signInForTests } from "./authHelper.js";
 
 const PORT = 5073;
 const BASE = `http://127.0.0.1:${PORT}/api/history`;
@@ -31,6 +32,7 @@ before(async () => {
   delete process.env.AI_PROVIDER;
   await import("../index.js");
   await new Promise((r) => setTimeout(r, 300));
+  await signInForTests(`http://127.0.0.1:${PORT}`, { dbPath: DB_PATH });
 });
 
 after(() => {

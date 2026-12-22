@@ -141,15 +141,31 @@ Backend (`server/.env`):
 | `ALLOWED_ORIGINS` | Comma-separated frontend origins allowed by CORS. Required in production; unset allows any localhost port. |
 | `TRUST_PROXY` | Number of proxies in front of the server (for example `1`). Needed for correct per-client rate limiting behind a proxy. |
 | `DB_PATH` | SQLite file location. Default `server/audits.db`. |
+| `NODE_ENV` | Set `production` on a real deployment: cookies become `Secure`, every request must arrive over HTTPS (set `TRUST_PROXY`), and the server refuses to start without `ALLOWED_ORIGINS`. |
+| `COOKIE_SAMESITE` | `lax` (default), `strict` or `none`. Use `none` only when the frontend and API are on different sites; it forces `Secure`. |
+| `COOKIE_SECURE` | `true` forces the `Secure` flag outside production (for example HTTPS on localhost). |
+| `SESSION_TTL_HOURS` | How long an idle session lasts. Default 168 (7 days). It renews while in use and never lasts more than 30 days. |
+| `APP_URL` | Frontend address used in password reset links. Default `http://localhost:5173`. |
 
 Frontend (`.env` in the repository root): `VITE_API_URL`, the backend URL. Default `http://localhost:5000`.
+
+## Accounts and privacy
+
+- Sign up, sign in, sign out, profile (name, company) and change password. Passwords are hashed with scrypt (`node:crypto`, no extra dependency) and never stored or logged. Sessions are server-side, in an HttpOnly cookie; only a hash of the token is stored.
+- Strong passwords: at least 10 characters with an uppercase letter, a lowercase letter and a number.
+- CSRF: every state-changing request from a signed-in session must send the session's `X-CSRF-Token`, and requests from origins outside `ALLOWED_ORIGINS` are refused.
+- Rate limits: failed sign-ins (5 per 15 minutes per client and email), sign-ups, reset requests and password changes.
+- Forgot password gives the same answer whether or not the email has an account. Reset links work once and expire after 30 minutes. **No email provider is configured, so no email is sent.** In development the link is printed in the server terminal; in production nothing is printed. To send real email, replace `sendResetLink` in `server/auth/mailer.js` (a mail service may cost money).
+- The Website Audit page works without an account, but the audit is not saved. History, analytics, reports and the AI assistant need an account, and each account only ever sees its own audits.
+- Audits saved before accounts existed have no owner and stay hidden. After creating your account, claim them with `cd server` then `node scripts/claim-legacy-audits.js you@example.com`.
 
 ## API
 
 | Method and path | Description |
 |---|---|
+| `POST /api/auth/register`, `/login`, `/logout`, `/forgot`, `/reset`, `/change-password`; `PATCH /api/auth/profile`; `GET /api/auth/me`, `/config` | Accounts (see above). `/me` returns `{ user: null }` when signed out. |
 | `POST /api/audit` | Body `{ "url": "https://example.com" }`. Returns the audit. Limited to 10 requests per minute per client. |
-| `GET /api/history` | The 10 most recent audits. |
+| `GET /api/history` (all `/api/history` and AI feature routes need a session) | The 10 most recent audits. |
 | `GET /api/history/summary?limit=` | Light list of saved audits (id, url, score, date, issue counts, scoring method). Default 200, max 1000. |
 | `GET /api/history/stats` | Dashboard numbers computed from saved audits: totals, average score, critical issues, trend, improvement, category health. Looks at the newest 1000 audits. |
 | `GET /api/history/:id` | One full saved audit (404 if missing). |
@@ -172,7 +188,7 @@ One table, `audits` (`id`, `url`, `score`, `created_at`, `result` as JSON). It i
 
 ## Known limitations
 
-- Single-page audits only. There are no user accounts, plans or usage limits yet, and history is shared by everyone using the same server.
+- Single-page audits only. There are no plans or usage limits yet. Accounts are email and password only (no email verification, no two-factor sign-in), and registering with an existing email reveals that the email is taken.
 - Pages that build their content with JavaScript are audited from the HTML the server sends, not the rendered page.
 - AI results depend on the model you choose and can be wrong. Content analysis sees at most 2,500 characters of text, and readability is English only. The plan makes two model calls when no content analysis was generated first.
 - The rate limiter and cache are in memory, so they reset on restart and are not shared between several server instances.

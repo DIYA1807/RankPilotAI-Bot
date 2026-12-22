@@ -68,6 +68,11 @@ export function useAudit() {
     setUrlError(null);
   };
 
+  // Signed out or another account signed in: drop the result so it is not shown to the next person
+  const reset = () => {
+    setResult(null); setLog([]); setError(null); setUrlError(null); setUrl(""); setComparison(null);
+  };
+
   // An audit was deleted elsewhere: do not keep showing it
   const forget = (ids) => {
     const list = Array.isArray(ids) ? ids : [ids];
@@ -76,6 +81,6 @@ export function useAudit() {
 
   return {
     url, setUrl: (v) => { setUrl(v); if (urlError) setUrlError(null); },
-    urlError, loading, result, error, log, comparison, run, open, forget,
+    urlError, loading, result, error, log, comparison, run, open, forget, reset,
   };
 }

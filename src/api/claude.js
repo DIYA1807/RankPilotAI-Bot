@@ -1,5 +1,4 @@
-// Backend URL: set VITE_API_URL in .env (e.g. VITE_API_URL=https://api.yoursite.com) for production
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { apiFetch, API_URL } from "./http"; // sends the session cookie and CSRF token; backend URL is set in http.js
 export const API_BASE_URL = API_URL; // shown on the Settings page
 
 async function readJson(response) {
@@ -11,7 +10,7 @@ async function readJson(response) {
 }
 
 export async function runSeoAudit(url) {
-  const response = await fetch(`${API_URL}/api/audit`, {
+  const response = await apiFetch(`${API_URL}/api/audit`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -33,7 +32,7 @@ export async function runSeoAudit(url) {
 }
 
 async function request(path = "", options) {
-  const response = await fetch(`${API_URL}/api/history${path}`, options);
+  const response = await apiFetch(`${API_URL}/api/history${path}`, options);
   const data = await readJson(response);
   if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
   return data;
@@ -43,7 +42,7 @@ async function request(path = "", options) {
 async function aiRequest(path, options = {}) {
   let response;
   try {
-    response = await fetch(`${API_URL}/api/ai${path}`, { ...options, signal: AbortSignal.timeout(90000) });
+    response = await apiFetch(`${API_URL}/api/ai${path}`, { ...options, signal: AbortSignal.timeout(90000) });
   } catch (err) {
     const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
     throw Object.assign(new Error(timedOut ? "The AI took too long to answer. Try again." : "Could not reach the server."), { code: timedOut ? "ai_timeout" : "network" });

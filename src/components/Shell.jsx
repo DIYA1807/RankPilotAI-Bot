@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { NAV, hrefFor } from "../hooks/useHashRoute";
+import { NAV, PAGE_TITLES, hrefFor } from "../hooks/useHashRoute";
 
 // App frame: sidebar on desktop, slide-in drawer with a top bar on phones.
-export default function Shell({ page, children }) {
+export default function Shell({ page, user, onSignOut, children }) {
+  // Visitors who are not signed in can use the public audit only; the other pages need an account.
+  const items = user ? NAV : NAV.filter((n) => n.id === "audit");
   const [open, setOpen] = useState(false);
 
   useEffect(() => { setOpen(false); }, [page]); // close the drawer after navigating
@@ -25,14 +27,33 @@ export default function Shell({ page, children }) {
           </div>
         </div>
         <nav className="nav">
-          {NAV.map((item) => (
+          {items.map((item) => (
             <a key={item.id} href={hrefFor(item.id)} aria-current={page === item.id ? "page" : undefined}>
               <span className="ico" aria-hidden="true">{item.icon}</span>
               {item.label}
             </a>
           ))}
         </nav>
-        <div className="sidebar-foot">Audits are saved on your server. Scores are calculated by fixed rules, not by AI.</div>
+        <div className="sidebar-foot">
+          {user ? (
+            <div className="account">
+              <a className="account-link" href={hrefFor("profile")} aria-current={page === "profile" ? "page" : undefined}>
+                <span className="avatar" aria-hidden="true">{(user.name || user.email).trim()[0].toUpperCase()}</span>
+                <span className="account-text"><strong>{user.name}</strong><small>{user.email}</small></span>
+              </a>
+              <button className="btn sm" onClick={onSignOut}>Sign out</button>
+            </div>
+          ) : (
+            <div className="stack" style={{ marginBottom: 10 }}>
+              <p style={{ margin: 0 }}>Sign in to save audits and use the AI assistant.</p>
+              <div className="row">
+                <a className="btn sm primary" href={hrefFor("login")}>Sign in</a>
+                <a className="btn sm" href={hrefFor("signup")}>Create account</a>
+              </div>
+            </div>
+          )}
+          Scores are calculated by fixed rules, not by AI.
+        </div>
       </aside>
 
       <div className="main">
@@ -40,7 +61,7 @@ export default function Shell({ page, children }) {
           <button className="icon-btn" onClick={() => setOpen((o) => !o)} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="sidebar">
             {open ? "✕" : "☰"}
           </button>
-          <strong>{NAV.find((n) => n.id === page)?.label}</strong>
+          <strong>{PAGE_TITLES[page]}</strong>
         </header>
         <main className="content" id="main">{children}</main>
       </div>

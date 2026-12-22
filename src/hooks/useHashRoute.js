@@ -10,7 +10,13 @@ export const NAV = [
   { id: "reports", label: "Reports", icon: "⎘" },
   { id: "settings", label: "Settings", icon: "⚙" },
 ];
-const IDS = NAV.map((n) => n.id);
+// Account pages. They are not in the sidebar: the auth pages are for signed-out visitors, profile is reached from the sidebar's account card.
+export const AUTH_PAGES = ["login", "signup", "forgot-password", "reset-password"];
+const IDS = [...NAV.map((n) => n.id), "profile", ...AUTH_PAGES];
+export const PAGE_TITLES = {
+  ...Object.fromEntries(NAV.map((n) => [n.id, n.label])),
+  profile: "Profile", login: "Sign in", signup: "Create account", "forgot-password": "Reset password", "reset-password": "New password",
+};
 
 export function parseHash(hash) {
   const raw = String(hash || "").replace(/^#\/?/, "");

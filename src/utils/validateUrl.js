@@ -21,7 +21,7 @@ export function validateUrl(raw) {
 export function friendlyError(err) {
   const msg = err.message || "";
   if (msg.startsWith("auth:"))
-    return { message: "Authentication failed.", hint: "Check GROQ_API_KEY in server/.env." };
+    return { message: "Your session is not valid.", hint: "Reload the page or sign in again." };
   if (msg.startsWith("ratelimit:"))
     return { message: "Too many audits.", hint: "Wait a few minutes and try again." };
   if (msg.startsWith("parse:"))
