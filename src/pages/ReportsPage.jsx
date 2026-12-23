@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { getHistorySummary, getAuditById } from "../api/claude";
+import { getHistorySummary, getAuditById, getReports, recordExport } from "../api/claude";
 import { useAsync } from "../hooks/useAsync";
 import { hrefFor } from "../hooks/useHashRoute";
 import ExportBar from "../components/ExportBar";
 import { buildSummaryText, copyText } from "../utils/exportHelpers";
 import { PageHeader, Card, EmptyState, ErrorState, LoadingBlock, Chip, scoreTone, formatDateTime } from "../components/ui";
+
+const FORMAT_LABEL = { pdf: "PDF", html: "HTML", json: "JSON", summary: "Copied summary" };
 
 export default function ReportsPage({ params, navigate, onOpen }) {
   const list = useAsync(() => getHistorySummary(200), []);
@@ -59,6 +61,7 @@ export default function ReportsPage({ params, navigate, onOpen }) {
 function ReportDetail({ id, onOpen }) {
   const { data: r, loading, error, reload } = useAsync(() => (id ? getAuditById(id) : Promise.resolve(null)), [id]);
   const [copy, setCopy] = useState("idle");
+  const activity = useAsync(() => getReports(200), []);
 
   useEffect(() => { setCopy("idle"); }, [id]);
   if (loading && !r) return <Card><LoadingBlock label="Loading report" rows={4} /></Card>;
@@ -70,6 +73,7 @@ function ReportDetail({ id, onOpen }) {
   const tone = scoreTone(r.score);
   const copySummary = async () => {
     const ok = await copyText(buildSummaryText(r));
+    if (ok && (await recordExport(r.auditId, "summary"))) activity.reload();
     setCopy(ok ? "done" : "failed");
     setTimeout(() => setCopy("idle"), 2000);
   };
@@ -104,13 +108,22 @@ function ReportDetail({ id, onOpen }) {
       )}
 
       <div style={{ borderTop: "1px solid var(--border)", paddingTop: 16 }}>
-        <ExportBar result={r} />
+        <ExportBar result={r} onExported={activity.reload} />
         <div className="row">
           <button className="btn" onClick={copySummary} style={copy === "done" ? { color: "var(--accent)" } : copy === "failed" ? { color: "var(--crit)" } : undefined}>
             {copy === "done" ? "✓ Summary copied" : copy === "failed" ? "Copy failed" : "⎘ Copy summary"}
           </button>
           <button className="btn primary" onClick={() => onOpen(id)}>Open full report</button>
         </div>
+        {(() => {
+          const mine = (activity.data?.reports || []).filter((x) => x.auditId === r.auditId).slice(0, 5);
+          return mine.length > 0 ? (
+            <div style={{ marginTop: 16 }}>
+              <div className="faint small" style={{ marginBottom: 6 }}>EXPORT ACTIVITY</div>
+              {mine.map((x) => <div key={x.id} className="small muted">{FORMAT_LABEL[x.format] || x.format} · {formatDateTime(x.createdAt)}</div>)}
+            </div>
+          ) : null;
+        })()}
       </div>
     </Card>
   );

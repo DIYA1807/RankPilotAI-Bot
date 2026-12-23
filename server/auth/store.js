@@ -4,32 +4,8 @@
 import crypto from "node:crypto";
 import { db } from "../db.js";
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS users (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  name          TEXT NOT NULL,
-  company       TEXT NOT NULL DEFAULT '',
-  password_hash TEXT NOT NULL,
-  created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sessions (
-  id_hash     TEXT PRIMARY KEY,
-  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  csrf_token  TEXT NOT NULL,
-  created_at  INTEGER NOT NULL,
-  expires_at  INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
-CREATE TABLE IF NOT EXISTS reset_tokens (
-  token_hash  TEXT PRIMARY KEY,
-  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  expires_at  INTEGER NOT NULL,
-  used_at     INTEGER
-);
-`);
-db.exec("PRAGMA foreign_keys = ON");
+// Tables are created by the migrations (server/migrations), which db.js runs when it loads.
+
 
 const sha256 = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const newToken = () => crypto.randomBytes(32).toString("base64url");

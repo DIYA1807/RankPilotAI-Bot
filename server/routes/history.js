@@ -1,7 +1,7 @@
 import { Router } from "express";
-import { listAudits, getAudit, getPreviousAudit, deleteAudit, countAudits } from "../db.js";
+import { listAudits, listAuditSummaries, getAudit, getPreviousAudit, deleteAudit, countAudits } from "../db.js";
 import { compareAudits } from "../utils/issueKeys.js";
-import { buildStats, summarizeAudit } from "../utils/stats.js";
+import { buildStats } from "../utils/stats.js";
 import { requireAuth } from "../auth/middleware.js";
 
 const router = Router();
@@ -11,11 +11,15 @@ const MAX_ROWS = 1000; // stats and summaries look at the newest 1000 audits
 
 router.get("/", (req, res) => res.json(listAudits(req.user.id, 10)));
 
-// Light list for the History and Reports pages: no issue lists, so it stays small.
+// Light list for the History and Reports pages, read from columns (no stored reports are parsed).
+// Pagination: ?limit= (default 200, max 1000) and ?offset= (default 0). hasMore tells you to ask for the next page.
 router.get("/summary", (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), MAX_ROWS);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
   const total = countAudits(req.user.id);
-  res.json({ total, truncated: total > limit, audits: listAudits(req.user.id, limit).map(summarizeAudit) });
+  const audits = listAuditSummaries(req.user.id, limit, offset);
+  const hasMore = offset + audits.length < total;
+  res.json({ total, truncated: hasMore, hasMore, offset, nextOffset: hasMore ? offset + audits.length : null, audits });
 });
 
 // Numbers for the dashboard and analytics, computed from stored audits only.

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getHistorySummary, deleteHistoryItem } from "../api/claude";
 import { useAsync } from "../hooks/useAsync";
 import { hrefFor } from "../hooks/useHashRoute";
@@ -28,7 +28,21 @@ export default function HistoryPage({ onOpen, onDeleted }) {
   const [opening, setOpening] = useState(null);
   const [actionError, setActionError] = useState(null);
 
-  const all = data?.audits || [];
+  // The first 500 audits load at once; older ones are fetched page by page when asked for.
+  const [older, setOlder] = useState({ audits: [], fetched: false, nextOffset: null, loading: false, error: null });
+  useEffect(() => { setOlder({ audits: [], fetched: false, nextOffset: null, loading: false, error: null }); }, [data]);
+  const nextOffset = older.fetched ? older.nextOffset : data?.nextOffset ?? null;
+  const loadOlder = async () => {
+    setOlder((o) => ({ ...o, loading: true, error: null }));
+    try {
+      const page = await getHistorySummary(500, nextOffset);
+      setOlder((o) => ({ audits: [...o.audits, ...page.audits], fetched: true, nextOffset: page.nextOffset, loading: false, error: null }));
+    } catch (err) {
+      setOlder((o) => ({ ...o, loading: false, error: err.message }));
+    }
+  };
+
+  const all = useMemo(() => [...(data?.audits || []), ...older.audits], [data, older.audits]);
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const since = range === "all" ? 0 : Date.now() - Number(range) * DAY;
@@ -93,7 +107,7 @@ export default function HistoryPage({ onOpen, onDeleted }) {
 
           <div className="faint small" style={{ marginBottom: 6 }}>
             Showing {Math.min(limit, rows.length)} of {rows.length}{filtersOn ? ` matching (${all.length} saved)` : ""}
-            {data.truncated ? ` · newest ${all.length} of ${data.total} are loaded` : ""}
+            {nextOffset != null ? ` · newest ${all.length} of ${data.total} are loaded` : ""}
           </div>
 
           {rows.length === 0 ? (
@@ -119,6 +133,12 @@ export default function HistoryPage({ onOpen, onDeleted }) {
             </div>
           )}
 
+          {nextOffset != null && (
+            <div style={{ textAlign: "center", marginTop: 14 }}>
+              <button className="btn" onClick={loadOlder} disabled={older.loading}>{older.loading ? "Loading…" : `Load older audits (${data.total - all.length} more)`}</button>
+              {older.error && <div className="notice error" role="alert" style={{ marginTop: 8 }}>✗ {older.error}</div>}
+            </div>
+          )}
           {rows.length > limit && <div style={{ textAlign: "center", marginTop: 14 }}><button className="btn" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, rows.length - limit)} more</button></div>}
         </Card>
       )}

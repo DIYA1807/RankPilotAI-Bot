@@ -83,7 +83,9 @@ src/                       React app: App.jsx (hash routing), pages/ (7 dashboar
 server/index.js            Express app, POST /api/audit, cache, CORS
 server/routes/history.js   History endpoints (list, summary, stats, get, compare, delete)
 server/utils/stats.js      Dashboard statistics computed from saved audits
-server/db.js               SQLite access
+server/db.js               SQLite access (all queries parameterized, ownership checks)
+server/migrate.js          Migration runner; server/migrations/ holds 001-003
+server/routes/reports.js   Export activity metadata
 server/utils/seoChecks.js  Deterministic extraction, checks and scoring
 server/utils/aiSummary.js  Groq summary with timeout and fallback
 server/ai/provider.js      Replaceable AI provider (Groq, Ollama, OpenAI-compatible)
@@ -140,7 +142,9 @@ Backend (`server/.env`):
 | `HOST` | Default `localhost`. Use `0.0.0.0` in Docker or on a host such as Render. |
 | `ALLOWED_ORIGINS` | Comma-separated frontend origins allowed by CORS. Required in production; unset allows any localhost port. |
 | `TRUST_PROXY` | Number of proxies in front of the server (for example `1`). Needed for correct per-client rate limiting behind a proxy. |
-| `DB_PATH` | SQLite file location. Default `server/audits.db`. |
+| `DB_PATH` | SQLite file location. Default `server/audits.db`. In production use a persistent disk path (a warning is printed if unset). |
+| `DB_JOURNAL_MODE` | `delete` (default, one file, safest in OneDrive or synced folders) or `wal` (faster under heavy concurrent use; adds `-wal` and `-shm` files). |
+| `AUTO_MIGRATE` | Default on. Set `false` to apply migrations yourself with `npm run migrate`. |
 | `NODE_ENV` | Set `production` on a real deployment: cookies become `Secure`, every request must arrive over HTTPS (set `TRUST_PROXY`), and the server refuses to start without `ALLOWED_ORIGINS`. |
 | `COOKIE_SAMESITE` | `lax` (default), `strict` or `none`. Use `none` only when the frontend and API are on different sites; it forces `Secure`. |
 | `COOKIE_SECURE` | `true` forces the `Secure` flag outside production (for example HTTPS on localhost). |
@@ -166,17 +170,46 @@ Frontend (`.env` in the repository root): `VITE_API_URL`, the backend URL. Defau
 | `POST /api/auth/register`, `/login`, `/logout`, `/forgot`, `/reset`, `/change-password`; `PATCH /api/auth/profile`; `GET /api/auth/me`, `/config` | Accounts (see above). `/me` returns `{ user: null }` when signed out. |
 | `POST /api/audit` | Body `{ "url": "https://example.com" }`. Returns the audit. Limited to 10 requests per minute per client. |
 | `GET /api/history` (all `/api/history` and AI feature routes need a session) | The 10 most recent audits. |
-| `GET /api/history/summary?limit=` | Light list of saved audits (id, url, score, date, issue counts, scoring method). Default 200, max 1000. |
+| `GET /api/history/summary?limit=&offset=` | Light list of saved audits (id, url, score, date, issue counts, scoring method), newest first. Default limit 200, max 1000. Returns `total`, `hasMore` and `nextOffset` for paging (`truncated` is kept for older clients). |
 | `GET /api/history/stats` | Dashboard numbers computed from saved audits: totals, average score, critical issues, trend, improvement, category health. Looks at the newest 1000 audits. |
 | `GET /api/history/:id` | One full saved audit (404 if missing). |
 | `GET /api/history/:id/compare` | Comparison of an audit with the previous audit of the same URL (`comparison` is `null` for the first one). |
-| `DELETE /api/history/:id` | Delete an audit. |
+| `DELETE /api/history/:id` | Delete your own audit (its report activity is removed with it). |
+| `GET /api/reports?limit=&offset=` | Your export activity (`id`, `auditId`, `format`, `createdAt`, `url`, `score`). |
+| `POST /api/reports` | Body `{ "auditId": 1, "format": "json" \| "html" \| "pdf" \| "summary" }`. Records that you exported an audit. 404 for audits that are not yours. |
+| `DELETE /api/reports/:id` | Delete one of your activity entries. |
 | `GET /api/ai/status` | Whether an AI provider is configured, which one, whether it is local, the privacy notice, and the setup guide when it is off. |
 | `POST /api/ai/fix-assistant`, `/titles`, `/descriptions`, `/content-analysis`, `/plan` | Body `{ "auditId": 1, "keyword": "optional", "fresh": false }`. The server reloads the saved audit and re-fetches the page through the same SSRF guard. Results are reused for 1 hour unless `fresh` is true. 12 requests per minute per client. Errors carry a `code` such as `ai_not_configured` (503), `ai_timeout`, `ai_rate_limited`, `ai_bad_output`, `audit_not_found`. |
 
 ## Database
 
-One table, `audits` (`id`, `url`, `score`, `created_at`, `result` as JSON). It is created automatically on first start. No migration is needed for this version: new fields are stored inside the JSON `result`, and older records still load.
+**SQLite** (Node's built-in `node:sqlite`) is used and kept. It already stores users, sessions and audits, needs no separate server, no account and no cost, and fits a single-server deployment. If you later need several server instances, the migration files are plain SQL and the data access is in one file (`server/db.js`), so moving to PostgreSQL is a contained job.
+
+Tables (all queries are parameterized; foreign keys are enforced):
+
+| Table | Holds |
+|---|---|
+| `users`, `sessions`, `reset_tokens` | Accounts, hashed session tokens, single-use reset tokens |
+| `audits` | One row per saved audit: `user_id` (owner, cascade delete), `url`, `hostname`, `score`, `score_method`, issue counts by severity, `created_at`, and the full audit as JSON in `result` (a snapshot, so comparison works even if the rules change later) |
+| `reports` | Export activity metadata per user and audit: `format` (`json`, `html`, `pdf`, `summary`) and `created_at`. **The files themselves are not stored.** |
+| `schema_migrations` | Which migrations were applied and when |
+
+Indexes: `audits(user_id, id DESC)`, `audits(user_id, url, id)`, `audits(user_id, hostname)`, `reports(user_id, id DESC)`, `reports(audit_id)`, plus the account indexes.
+
+### Migrations
+
+Migrations live in `server/migrations/` and run **automatically when the server starts**. Each one runs in a transaction and is rolled back if it fails. Before upgrading an existing database a copy is saved next to it as `audits.db.pre-migration-<id>-<time>.bak`.
+
+```bash
+cd server
+npm run migrate -- --status   # list applied and pending migrations (changes nothing)
+npm run migrate               # apply pending migrations
+npm run backup                # copy the database (npm run backup -- path/to/file.db)
+```
+
+To stop automatic migration in production, set `AUTO_MIGRATE=false`; the server then refuses to start while migrations are pending and tells you to run `npm run migrate`.
+
+Production: put `DB_PATH` on a **persistent disk** (for example `/var/data/rankpilot.db`). On hosts with an ephemeral filesystem the file is lost at every deploy. Back it up with `npm run backup`.
 
 ## Security notes
 
@@ -191,6 +224,8 @@ One table, `audits` (`id`, `url`, `score`, `created_at`, `result` as JSON). It i
 - Single-page audits only. There are no plans or usage limits yet. Accounts are email and password only (no email verification, no two-factor sign-in), and registering with an existing email reveals that the email is taken.
 - Pages that build their content with JavaScript are audited from the HTML the server sends, not the rendered page.
 - AI results depend on the model you choose and can be wrong. Content analysis sees at most 2,500 characters of text, and readability is English only. The plan makes two model calls when no content analysis was generated first.
+- SQLite is a single file with one writer: fine for one server, not for several instances sharing a database. Statistics look at the newest 1000 audits.
+- Audit history is stored per account. Deleting an account is not offered in the app yet (the database already cascades if you remove a user).
 - The rate limiter and cache are in memory, so they reset on restart and are not shared between several server instances.
 - Dependency audits currently report vulnerabilities in the server's production dependencies. They are tracked for a follow-up and are not fixed in this change.
 

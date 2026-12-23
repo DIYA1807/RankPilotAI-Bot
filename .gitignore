@@ -4,3 +4,9 @@ dist/
 .env.local
 
 server/audits.db
+
+server/audits.db-wal
+server/audits.db-shm
+server/*.bak
+server/audits.db.backup-*
+server/audits.db.pre-migration-*

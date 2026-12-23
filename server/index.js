@@ -6,6 +6,7 @@ import { saveAudit } from "./db.js";
 import { analyzeHtml } from "./utils/seoChecks.js";
 import { generateSummary } from "./utils/aiSummary.js";
 import historyRoutes from "./routes/history.js";
+import reportsRoutes from "./routes/reports.js";
 import { createProvider } from "./ai/provider.js";
 import { createAiRouter } from "./routes/ai.js";
 import { safeFetch, UnsafeUrlError } from "./utils/safeFetch.js";
@@ -28,6 +29,7 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS
 if (process.env.NODE_ENV === "production") {
     // Cookies are sent with credentials, so production must name the exact frontend origin(s).
     if (!process.env.ALLOWED_ORIGINS) throw new Error("ALLOWED_ORIGINS is required when NODE_ENV=production (e.g. https://yoursite.com).");
+    if (!process.env.DB_PATH) console.warn("NODE_ENV=production without DB_PATH: the database is stored inside the app folder, which is often erased on redeploy. Point DB_PATH at a persistent disk or volume.");
     if (!process.env.TRUST_PROXY) console.warn("NODE_ENV=production without TRUST_PROXY: behind a proxy every request will look like plain HTTP and be refused.");
 }
 const isAllowedOrigin = (origin) => (Array.isArray(allowedOrigins) ? allowedOrigins.includes(origin) : allowedOrigins.test(origin));
@@ -59,6 +61,7 @@ function setCache(key, data) {
 
 app.use("/api/auth", createAuthRouter());
 app.use("/api/history", historyRoutes);
+app.use("/api/reports", reportsRoutes);
 
 // AI assistant features (provider is chosen from the environment; see ai/provider.js)
 const aiProvider = createProvider();
@@ -149,6 +152,17 @@ app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, 
         }
         res.status(500).json({ error: "Something went wrong. Please try again." });
     }
+});
+
+// Unknown API paths and any error end here, always as JSON. Details (SQL, file paths, stack traces)
+// are written to the server log only and never sent to the browser.
+app.use("/api", (req, res) => res.status(404).json({ error: "Not found", code: "not_found" }));
+app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "Request body is not valid JSON.", code: "bad_json" });
+    if (err?.type === "entity.too.large") return res.status(413).json({ error: "Request body is too large.", code: "too_large" });
+    console.error("Unhandled error:", err?.name || "Error", "-", err?.message);
+    res.status(500).json({ error: "Something went wrong. Please try again.", code: "server_error" });
 });
 
 const PORT = process.env.PORT || 5000;

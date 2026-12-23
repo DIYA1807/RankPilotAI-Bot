@@ -61,9 +61,28 @@ export const getHistory = () => request();
 export const deleteHistoryItem = (id) => request(`/${id}`, { method: "DELETE" });
 export const getComparison = (id) => request(`/${id}/compare`);
 
+// ---- report activity: only who exported which audit and when (the files are made in the browser) ----
+const REPORT_HEADERS = { "Content-Type": "application/json" };
+// Never throws: a failed log entry must not break the export the person just made.
+export const recordExport = async (auditId, format) => {
+  if (!auditId) return false;
+  try {
+    const response = await apiFetch(`${API_URL}/api/reports`, { method: "POST", headers: REPORT_HEADERS, body: JSON.stringify({ auditId, format }) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
+export const getReports = async (limit = 100) => {
+  const response = await apiFetch(`${API_URL}/api/reports?limit=${limit}`);
+  const data = await readJson(response);
+  if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
+  return data;
+};
+
 // ---- dashboard data (read-only, computed by the server from stored audits) ----
 export const getStats = () => request("/stats");
-export const getHistorySummary = (limit = 500) => request(`/summary?limit=${limit}`);
+export const getHistorySummary = (limit = 500, offset = 0) => request(`/summary?limit=${limit}&offset=${offset}`);
 // One stored audit, in the same shape the Audit page uses for a fresh result
 export const getAuditById = async (id) => {
   const row = await request(`/${id}`);

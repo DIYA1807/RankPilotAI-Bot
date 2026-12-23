@@ -1,24 +1,30 @@
 import { useState } from "react";
 import jsPDF from "jspdf";
-import { buildPlainText, buildHtmlReport, downloadFile } from "../utils/exportHelpers";
+import { buildPlainText, buildHtmlReport, downloadFile, copyText } from "../utils/exportHelpers";
+import { recordExport } from "../api/claude";
 
-export default function ExportBar({ result }) {
+export default function ExportBar({ result, onExported }) {
   const [copied, setCopied] = useState(false);
+  // Notes the export in the account's report activity (metadata only); the file itself is not stored.
+  const logExport = async (format) => { if (await recordExport(result.auditId, format)) onExported?.(); };
 
   const copyReport = async () => {
-    await navigator.clipboard.writeText(buildPlainText(result));
+    if (!(await copyText(buildPlainText(result)))) return; // clipboard blocked: nothing copied, nothing recorded
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+    logExport("summary");
   };
 
   const downloadJson = () => {
     const hostname = new URL(result.url).hostname;
     downloadFile(JSON.stringify(result, null, 2), `seo-audit-${hostname}-${Date.now()}.json`, "application/json");
+    logExport("json");
   };
 
   const downloadHtml = () => {
     const hostname = new URL(result.url).hostname;
     downloadFile(buildHtmlReport(result), `seo-audit-${hostname}-${Date.now()}.html`, "text/html");
+    logExport("html");
   };
 
   const downloadPdf = () => {
@@ -163,6 +169,7 @@ export default function ExportBar({ result }) {
 
     const hostname = new URL(result.url).hostname;
     doc.save(`seo-audit-${hostname}-${Date.now()}.pdf`);
+    logExport("pdf");
   };
 
   const btnStyle = (accent) => ({
