@@ -86,6 +86,8 @@ server/utils/stats.js      Dashboard statistics computed from saved audits
 server/db.js               SQLite access (all queries parameterized, ownership checks)
 server/migrate.js          Migration runner; server/migrations/ holds 001-003
 server/routes/reports.js   Export activity metadata
+server/billing/            plans.js (plans, prices, limits), store.js (subscriptions, payments, usage), entitlements.js, providers/ (Razorpay)
+server/routes/billing.js   Billing API and webhook
 server/utils/seoChecks.js  Deterministic extraction, checks and scoring
 server/utils/aiSummary.js  Groq summary with timeout and fallback
 server/ai/provider.js      Replaceable AI provider (Groq, Ollama, OpenAI-compatible)
@@ -150,6 +152,11 @@ Backend (`server/.env`):
 | `COOKIE_SECURE` | `true` forces the `Secure` flag outside production (for example HTTPS on localhost). |
 | `SESSION_TTL_HOURS` | How long an idle session lasts. Default 168 (7 days). It renews while in use and never lasts more than 30 days. |
 | `APP_URL` | Frontend address used in password reset links. Default `http://localhost:5173`. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay API keys. `rzp_test_` = test mode, `rzp_live_` = live. Payments stay off until both are set. Server only. |
+| `RAZORPAY_WEBHOOK_SECRET` | Secret you type into Razorpay's webhook settings. Webhooks are rejected without it. |
+| `BILLING_LIVE_ENABLED` | Must be `true` (and `NODE_ENV=production`) before live keys are accepted. Default off. |
+| `BILLING_ALLOW_TEST_IN_PRODUCTION` | `true` lets a staging server in production mode use test keys. Never for real customers. |
+| `BILLING_PRICES_JSON`, `BILLING_LIMITS_JSON`, `BILLING_CURRENCIES` | Your prices (paise/cents), monthly limits and offered currencies. See `server/billing/plans.js` for the shape and the placeholder defaults. |
 
 Frontend (`.env` in the repository root): `VITE_API_URL`, the backend URL. Default `http://localhost:5000`.
 
@@ -162,6 +169,54 @@ Frontend (`.env` in the repository root): `VITE_API_URL`, the backend URL. Defau
 - Forgot password gives the same answer whether or not the email has an account. Reset links work once and expire after 30 minutes. **No email provider is configured, so no email is sent.** In development the link is printed in the server terminal; in production nothing is printed. To send real email, replace `sendResetLink` in `server/auth/mailer.js` (a mail service may cost money).
 - The Website Audit page works without an account, but the audit is not saved. History, analytics, reports and the AI assistant need an account, and each account only ever sees its own audits.
 - Audits saved before accounts existed have no owner and stay hidden. After creating your account, claim them with `cd server` then `node scripts/claim-legacy-audits.js you@example.com`.
+
+## Plans and billing
+
+Three plans (Free, Pro, Business). Prices, limits and the feature list live in **one file**, `server/billing/plans.js`, and can be overridden with environment variables; the frontend gets them from `GET /api/billing/plans`. **The prices in the code are placeholders.** Set your own before you sell anything.
+
+| | Free | Pro | Business |
+|---|---|---|---|
+| Audits per month | 5 | 100 | 500 |
+| AI generations per month | none | 100 | 400 |
+| Audit history | newest 10 (older ones are kept, hidden) | all | all |
+| Basic report, copy summary | yes | yes | yes |
+| Comparison with previous audit | no | yes | yes |
+| PDF, HTML, JSON exports | no | yes | yes |
+| AI fix assistant, title and description generator | no | yes | yes |
+| Content analysis and optimisation plan ("advanced analysis") | no | no | yes |
+| Priority access to new features | no | no | label only |
+
+"Priority access" is a label: there is no separate queue or faster infrastructure for Business.
+
+**Enforced on the server:** audit and AI allowances, AI features, comparison, history visibility and recording of exports are all checked in the API from the subscription stored in the database (HTTP 402 with a `code`). **Not enforceable on the server:** PDF, HTML and JSON files are built in the browser from an audit the user is allowed to read, so locking them is a frontend lock plus the server refusing to log the export. Moving that generation to the server would be a follow-up.
+
+### How a payment works
+1. The user picks a plan. `POST /api/billing/checkout` prices it **on the server** (the browser sends only plan, cycle and currency) and creates a Razorpay order.
+2. Razorpay's checkout window opens in the browser. Card, UPI and netbanking details are typed into Razorpay's window and never reach this server.
+3. The browser sends back the order id, payment id and signature to `POST /api/billing/verify`. The server checks the signature, then **asks Razorpay for the payment** and compares order, amount and currency with its own record. Only a `captured` payment starts the plan.
+4. `POST /api/billing/webhook/razorpay` repeats this from Razorpay's side (signature over the raw body, each event id handled once). It finishes pending payments and covers a customer who closed the tab after paying.
+5. A payment that is authorized but not yet captured stays **pending**, a failed one is recorded as **failed**; neither changes the plan.
+
+Plans are **prepaid for one period (month or year) and do not renew automatically**. The renewal date is the end of the paid period; the customer pays again to continue (renewing early adds the new period after the running one). Auto-debit needs Razorpay Subscriptions and mandate rules for Indian cards and is not built. Upgrades (Pro to Business) take the unused part of what was paid off the new price. Downgrades and cancellations take effect at the end of the paid period; nothing is refunded automatically. When a period ends the account is on Free from that moment (checked whenever the plan is read, no background job needed) and the audits are kept.
+
+### Test mode and live mode
+Test keys (`rzp_test_`) work only outside production, and live keys (`rzp_live_`) only in production **and** with `BILLING_LIVE_ENABLED=true`, so pretend payments can never unlock a plan for real customers and live money is never taken by accident. Without keys the pricing page works and the buy buttons are disabled with a clear message.
+
+### Setting up Razorpay (manual steps)
+1. Create a Razorpay account and complete business KYC (needed for live mode, not for test mode).
+2. Dashboard in **Test mode** > API Keys > generate a key pair, put them in `server/.env`.
+3. Dashboard > Webhooks > add `https://YOUR-API/api/billing/webhook/razorpay` with a secret of your choice and the events `payment.captured`, `payment.failed`, `payment.authorized`, `order.paid`. For local testing use a tunnel to port 5000.
+4. To accept USD from international customers, ask Razorpay to enable international payments on the account, then keep `USD` in `BILLING_CURRENCIES`. Otherwise set `BILLING_CURRENCIES=INR`.
+5. Pay with Razorpay's test cards/UPI from the pricing page. When you are happy, switch to live keys on the production server and set `BILLING_LIVE_ENABLED=true`.
+
+### Why Razorpay
+It is built for Indian businesses (UPI, cards, netbanking, wallets), opens to Indian companies without an invitation, has a free test mode, and can also take international cards (about "up to 3%" for international cards plus 18% GST on the fee, per Razorpay's own pricing blog; check the current rates in your dashboard before you set prices, domestic rates were not verified here). Stripe supports many countries, but its accounts in India are currently **invite-only**, so an Indian business cannot simply sign up. The payment code is behind a small interface (`server/billing/providers/index.js`), so a Stripe adapter can be added later without touching the billing routes; it is not built.
+
+### Giving someone a plan by hand
+`cd server` then `npm run grant-plan -- you@example.com business 30`. It is recorded as provider `manual` and never as a payment.
+
+### Billing limitations
+No automatic renewal, no invoices or GST invoices, no refunds or chargeback handling in the app (do them in the Razorpay dashboard; the webhook ignores refund events), no coupons, and all existing accounts start on Free after this upgrade (use `grant-plan` for anyone who should keep paid features).
 
 ## API
 
@@ -178,6 +233,12 @@ Frontend (`.env` in the repository root): `VITE_API_URL`, the backend URL. Defau
 | `GET /api/reports?limit=&offset=` | Your export activity (`id`, `auditId`, `format`, `createdAt`, `url`, `score`). |
 | `POST /api/reports` | Body `{ "auditId": 1, "format": "json" \| "html" \| "pdf" \| "summary" }`. Records that you exported an audit. 404 for audits that are not yours. |
 | `DELETE /api/reports/:id` | Delete one of your activity entries. |
+| `GET /api/billing/plans` | Public. Plans, limits, prices per currency and whether payments are available (no secrets). |
+| `GET /api/billing/me` | The signed-in user's plan, subscription (cycle, renewal date, cancel state), limits and usage. |
+| `POST /api/billing/checkout`, `/verify`; `GET /api/billing/orders/:orderId` | Start a payment, verify it on the server, poll a pending one. |
+| `GET /api/billing/payments?limit=&offset=` | Billing history (your own payments). |
+| `POST /api/billing/cancel`, `/resume`, `/downgrade` | Cancel at the end of the period, undo that, or schedule Business to Pro. |
+| `POST /api/billing/webhook/razorpay` | Razorpay webhook (signature required, no session). |
 | `GET /api/ai/status` | Whether an AI provider is configured, which one, whether it is local, the privacy notice, and the setup guide when it is off. |
 | `POST /api/ai/fix-assistant`, `/titles`, `/descriptions`, `/content-analysis`, `/plan` | Body `{ "auditId": 1, "keyword": "optional", "fresh": false }`. The server reloads the saved audit and re-fetches the page through the same SSRF guard. Results are reused for 1 hour unless `fresh` is true. 12 requests per minute per client. Errors carry a `code` such as `ai_not_configured` (503), `ai_timeout`, `ai_rate_limited`, `ai_bad_output`, `audit_not_found`. |
 
@@ -191,6 +252,7 @@ Tables (all queries are parameterized; foreign keys are enforced):
 |---|---|
 | `users`, `sessions`, `reset_tokens` | Accounts, hashed session tokens, single-use reset tokens |
 | `audits` | One row per saved audit: `user_id` (owner, cascade delete), `url`, `hostname`, `score`, `score_method`, issue counts by severity, `created_at`, and the full audit as JSON in `result` (a snapshot, so comparison works even if the rules change later) |
+| `subscriptions`, `payments`, `webhook_events`, `usage_counters` | One subscription per user; every payment attempt (ids, amount, status, no card data); processed webhook ids; monthly usage |
 | `reports` | Export activity metadata per user and audit: `format` (`json`, `html`, `pdf`, `summary`) and `created_at`. **The files themselves are not stored.** |
 | `schema_migrations` | Which migrations were applied and when |
 

@@ -8,6 +8,8 @@ export const NAV = [
   { id: "analytics", label: "SEO Analytics", icon: "◔" },
   { id: "history", label: "Audit History", icon: "☰" },
   { id: "reports", label: "Reports", icon: "⎘" },
+  { id: "billing", label: "Plan and billing", icon: "◈" },
+  { id: "pricing", label: "Pricing", icon: "◇" },
   { id: "settings", label: "Settings", icon: "⚙" },
 ];
 // Account pages. They are not in the sidebar: the auth pages are for signed-out visitors, profile is reached from the sidebar's account card.

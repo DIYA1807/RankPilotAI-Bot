@@ -2,9 +2,12 @@ import { useState } from "react";
 import jsPDF from "jspdf";
 import { buildPlainText, buildHtmlReport, downloadFile, copyText } from "../utils/exportHelpers";
 import { recordExport } from "../api/claude";
+import { useHasFeature } from "../hooks/useBilling";
+import { hrefFor } from "../hooks/useHashRoute";
 
 export default function ExportBar({ result, onExported }) {
   const [copied, setCopied] = useState(false);
+  const canExport = useHasFeature("export") !== false; // false only once the server has said the plan has no report files
   // Notes the export in the account's report activity (metadata only); the file itself is not stored.
   const logExport = async (format) => { if (await recordExport(result.auditId, format)) onExported?.(); };
 
@@ -190,9 +193,15 @@ export default function ExportBar({ result, onExported }) {
       <button onClick={copyReport} style={btnStyle(copied ? "#34d399" : "#aaa")}>
         {copied ? "✓ COPIED!" : "⎘ Copy Report"}
       </button>
-      <button onClick={downloadJson} style={btnStyle("#a78bfa")}>↓ JSON</button>
-      <button onClick={downloadHtml} style={btnStyle("#38bdf8")}>↓ HTML Report</button>
-      <button onClick={downloadPdf} style={btnStyle("#f87171")}>↓ PDF</button>
+      {canExport ? (
+        <>
+          <button onClick={downloadJson} style={btnStyle("#a78bfa")}>↓ JSON</button>
+          <button onClick={downloadHtml} style={btnStyle("#38bdf8")}>↓ HTML Report</button>
+          <button onClick={downloadPdf} style={btnStyle("#f87171")}>↓ PDF</button>
+        </>
+      ) : (
+        <a href={hrefFor("pricing")} title="PDF, HTML and JSON report files are part of the Pro plan" style={{ ...btnStyle("#a78bfa"), textDecoration: "none" }}>🔒 JSON, HTML and PDF reports · Pro</a>
+      )}
     </div>
   );
 }

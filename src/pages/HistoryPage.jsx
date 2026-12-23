@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getHistorySummary, deleteHistoryItem } from "../api/claude";
+import { UpgradeNote } from "../components/PlanUi";
 import { useAsync } from "../hooks/useAsync";
 import { hrefFor } from "../hooks/useHashRoute";
 import { PageHeader, Card, EmptyState, ErrorState, LoadingBlock, Chip, ConfirmDialog, scoreTone, formatDateTime } from "../components/ui";
@@ -105,6 +106,7 @@ export default function HistoryPage({ onOpen, onDeleted }) {
             {filtersOn && <button className="btn sm ghost" onClick={reset}>Clear filters</button>}
           </div>
 
+          {data.hiddenCount > 0 && <div style={{ marginBottom: 12 }}><UpgradeNote feature={`Your ${data.hiddenCount} older audit${data.hiddenCount === 1 ? "" : "s"}`}>They are safely stored and open again with a paid plan.</UpgradeNote></div>}
           <div className="faint small" style={{ marginBottom: 6 }}>
             Showing {Math.min(limit, rows.length)} of {rows.length}{filtersOn ? ` matching (${all.length} saved)` : ""}
             {nextOffset != null ? ` · newest ${all.length} of ${data.total} are loaded` : ""}

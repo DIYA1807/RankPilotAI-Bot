@@ -204,3 +204,15 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .account-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .account-text strong, .account-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-text small { color: var(--faint); font-size: 11px; }
+
+/* Plans, pricing and billing */
+.plans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; align-items: stretch; }
+.plans-grid .card + .card { margin-top: 0; }
+.plan-card { display: flex; flex-direction: column; gap: 2px; }
+.plan-card.featured { border-color: var(--ai); }
+.plan-price { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+.plan-list { margin: 14px 0 18px; padding-left: 18px; color: var(--muted); }
+.plan-list li { margin-bottom: 5px; }
+.meter { height: 8px; border-radius: 99px; background: var(--border); overflow: hidden; }
+.meter > span { display: block; height: 100%; border-radius: 99px; transition: width 0.3s; }
+.plan-badge { color: var(--accent); }

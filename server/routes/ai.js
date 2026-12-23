@@ -3,6 +3,7 @@ import { getAudit } from "../db.js";
 import { safeFetch, UnsafeUrlError } from "../utils/safeFetch.js";
 import { rateLimit } from "../utils/rateLimit.js";
 import { requireAuth } from "../auth/middleware.js";
+import { requireFeature, quotaExceeded, countUse } from "../billing/entitlements.js";
 import { extractContent, cleanKeyword } from "../utils/pageContent.js";
 import { AiError } from "../ai/provider.js";
 import { explainIssues, suggestTitles, suggestDescriptions, analyzeContent, buildPlan } from "../ai/service.js";
@@ -81,7 +82,9 @@ export function createAiRouter({ provider }) {
         const hit = results.get(cacheKey);
         if (hit) return res.json({ ...hit, fromCache: true });
       }
+      if (quotaExceeded(req, res, "ai")) return; // monthly AI allowance of the plan (reused results do not count)
       const payload = { feature: name, auditId, keyword, ...meta(), ...(await run({ audit, keyword, fresh })) };
+      countUse(req, "ai");
       results.set(cacheKey, payload);
       res.json(payload);
     } catch (err) {
@@ -104,10 +107,10 @@ export function createAiRouter({ provider }) {
     });
   });
 
-  router.post("/fix-assistant", requireAuth, limit, feature("fix-assistant", ({ audit }) => explainIssues({ provider, audit })));
-  router.post("/titles", requireAuth, limit, feature("titles", async ({ audit, keyword }) => suggestTitles({ provider, audit, content: await loadContent(audit, keyword), keyword })));
-  router.post("/descriptions", requireAuth, limit, feature("descriptions", async ({ audit, keyword }) => suggestDescriptions({ provider, audit, content: await loadContent(audit, keyword), keyword })));
-  router.post("/content-analysis", requireAuth, limit, feature("content-analysis", async ({ audit, keyword }) => {
+  router.post("/fix-assistant", requireAuth, requireFeature("ai_basic"), limit, feature("fix-assistant", ({ audit }) => explainIssues({ provider, audit })));
+  router.post("/titles", requireAuth, requireFeature("ai_basic"), limit, feature("titles", async ({ audit, keyword }) => suggestTitles({ provider, audit, content: await loadContent(audit, keyword), keyword })));
+  router.post("/descriptions", requireAuth, requireFeature("ai_basic"), limit, feature("descriptions", async ({ audit, keyword }) => suggestDescriptions({ provider, audit, content: await loadContent(audit, keyword), keyword })));
+  router.post("/content-analysis", requireAuth, requireFeature("ai_advanced"), limit, feature("content-analysis", async ({ audit, keyword }) => {
     const content = await loadContent(audit, keyword);
     const analysis = await analyzeContent({ provider, audit, content, keyword });
     results.set(`analysis:${audit.id}:${keyword || ""}`, analysis); // lets the plan reuse it
@@ -115,7 +118,7 @@ export function createAiRouter({ provider }) {
     const { excerpt, ...metrics } = content;
     return { metrics, analysis, notMeasured: "Rankings, search volume and keyword difficulty are not measured." };
   }));
-  router.post("/plan", requireAuth, limit, feature("plan", async ({ audit, keyword, fresh }) => {
+  router.post("/plan", requireAuth, requireFeature("ai_advanced"), limit, feature("plan", async ({ audit, keyword, fresh }) => {
     const content = await loadContent(audit, keyword);
     let analysis = fresh ? null : results.get(`analysis:${audit.id}:${keyword || ""}`);
     if (!analysis) {

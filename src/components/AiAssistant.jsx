@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getAiStatus, runAi } from "../api/claude";
+import { useHasFeature } from "../hooks/useBilling";
+import { UpgradeNote } from "./PlanUi";
 
 const AI = "#a78bfa";
 const SEV = { critical: "#f87171", warning: "#fbbf24", info: "#38bdf8" };
@@ -248,6 +250,8 @@ export default function AiAssistant({ auditId, issues = [] }) {
   };
 
   const current = TABS.find((t) => t.id === tab);
+  const neededFeature = tab === "content-analysis" || tab === "plan" ? "ai_advanced" : "ai_basic";
+  const allowed = useHasFeature(neededFeature); // null while loading, false when the plan does not include it
   const run = runs[tab] || {};
   const info = status.data;
   const unavailable = !auditId;
@@ -289,16 +293,18 @@ export default function AiAssistant({ auditId, issues = [] }) {
                 <input value={keyword} maxLength={80} onChange={(e) => setKeyword(e.target.value)} placeholder="Target keyword (optional)" aria-label="Target keyword (optional)"
                   style={{ flex: "1 1 220px", background: "#111826", border: "1px solid #1f2a3d", borderRadius: "6px", color: "#e0e0e0", padding: "9px 12px", fontSize: "12px", fontFamily: "inherit", outline: "none" }} />
               )}
-              <button onClick={() => generate(tab, !!run.data)} disabled={run.loading}
+              <button onClick={() => generate(tab, !!run.data)} disabled={run.loading || allowed === false}
                 style={{ background: run.loading ? "#1f2a3d" : AI, color: run.loading ? "#7d889c" : "#0b0f17", border: "none", borderRadius: "6px", padding: "9px 20px", fontSize: "12px", fontWeight: "bold", fontFamily: "inherit", cursor: run.loading ? "not-allowed" : "pointer" }}>
-                {run.loading ? "GENERATING…" : run.data ? "↻ REGENERATE" : "✦ GENERATE"}
+                {run.loading ? "GENERATING…" : allowed === false ? "🔒 LOCKED" : run.data ? "↻ REGENERATE" : "✦ GENERATE"}
               </button>
             </div>
 
+            {allowed === false && <div style={{ marginBottom: "12px" }}><UpgradeNote feature={current.label || "This AI feature"} plan={neededFeature === "ai_advanced" ? "Business" : "Pro"} /></div>}
             {run.loading && <div role="status" style={{ color: "#8f9ab0", fontSize: "12px", marginBottom: "10px" }}>The AI is working on this. It can take up to 30 seconds{tab === "plan" ? " (the plan may also run the content analysis)" : ""}.</div>}
             {run.error && (
               <div role="alert" style={{ ...box, borderLeft: "3px solid #f87171", marginBottom: "10px" }}>
                 <div style={{ color: "#f87171", fontSize: "12px" }}>✗ {run.error.message}</div>
+                {["plan_required", "limit_reached"].includes(run.error.code) && <div style={{ fontSize: "11px", marginTop: "6px" }}><a href="#/pricing" style={{ color: AI }}>See plans</a></div>}
                 {run.error.code === "ai_not_configured" && <div style={{ color: "#888", fontSize: "11px", marginTop: "6px" }}>Ask the server administrator to set up an AI provider.</div>}
                 {["ai_rate_limited", "ai_timeout", "ai_unavailable", "ai_bad_output", "network"].includes(run.error.code) && <div style={{ color: "#888", fontSize: "11px", marginTop: "6px" }}>Press the button to try again.</div>}
               </div>

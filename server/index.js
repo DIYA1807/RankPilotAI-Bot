@@ -12,6 +12,9 @@ import { createAiRouter } from "./routes/ai.js";
 import { safeFetch, UnsafeUrlError } from "./utils/safeFetch.js";
 import { rateLimit } from "./utils/rateLimit.js";
 import { createAuthRouter } from "./routes/auth.js";
+import { createBillingRouter, handleWebhook } from "./routes/billing.js";
+import { getProvider, paymentsStatus } from "./billing/providers/index.js";
+import { quotaExceeded, countUse } from "./billing/entitlements.js";
 import { attachUser, csrfGuard, originGuard, httpsOnlyInProduction, securityHeaders } from "./auth/middleware.js";
 
 dotenv.config();
@@ -36,6 +39,9 @@ const isAllowedOrigin = (origin) => (Array.isArray(allowedOrigins) ? allowedOrig
 app.use(securityHeaders);
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(httpsOnlyInProduction);
+// Payment webhooks need the exact raw bytes (the signature is calculated over them), so this route comes
+// before the JSON parser. It has no session: it is trusted only when the provider's signature is valid.
+app.post("/api/billing/webhook/:provider", express.raw({ type: "*/*", limit: "200kb" }), handleWebhook);
 app.use(express.json({ limit: "10kb" }));
 app.use(attachUser); // sets req.user when a valid session cookie is present (never rejects)
 app.use(originGuard(isAllowedOrigin));
@@ -62,11 +68,17 @@ function setCache(key, data) {
 app.use("/api/auth", createAuthRouter());
 app.use("/api/history", historyRoutes);
 app.use("/api/reports", reportsRoutes);
+app.use("/api/billing", createBillingRouter());
 
 // AI assistant features (provider is chosen from the environment; see ai/provider.js)
 const aiProvider = createProvider();
 if (!aiProvider.configured) console.warn(`AI assistant is off: ${aiProvider.info.reason}`);
 app.use("/api/ai", createAiRouter({ provider: aiProvider }));
+
+{
+    const payments = paymentsStatus(getProvider());
+    console.log(payments.available ? `Payments: ${getProvider().name} in ${payments.mode} mode.` : `Payments are off: ${payments.reason}`);
+}
 
 app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, res) => {
     const { url } = req.body;
@@ -79,6 +91,8 @@ app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, 
         if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
             return res.json({ ...cached.data, fromCache: true });
         }
+        // Signed-in users have a monthly audit allowance (cached repeats and failed audits do not use it up).
+        if (req.user && quotaExceeded(req, res, "audit")) return;
         const pageRes = await safeFetch(url);
 
         if (!pageRes.ok) {
@@ -132,6 +146,7 @@ app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, 
             }
         }
 
+        if (req.user) countUse(req, "audit");
         setCache(cacheKey, parsed);
 
         res.json(parsed);

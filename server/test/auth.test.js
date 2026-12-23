@@ -49,6 +49,8 @@ async function call(method, route, { body, session, ip = freshIp(), origin } = {
 async function signUp(email, name = "Test User", password = PW) {
   const r = await call("POST", "/api/auth/register", { body: { name, email, password } });
   assert.equal(r.status, 201, r.raw);
+  const { grantPlan } = await import("../billing/store.js"); // same module instance the server uses
+  grantPlan(r.json.user.id, "business"); // these tests are about accounts and ownership, not plans (see billing.test.js)
   return { cookie: r.cookie, csrf: r.json.csrfToken, user: r.json.user };
 }
 

@@ -2,11 +2,14 @@ import { Router } from "express";
 import { recordReport, listReports, countReports, deleteReport, REPORT_FORMATS } from "../db.js";
 import { requireAuth } from "../auth/middleware.js";
 import { rateLimit } from "../utils/rateLimit.js";
+import { loadPlan, planRequired } from "../billing/entitlements.js";
+import { hasFeature } from "../billing/plans.js";
 
 // Report metadata only: who exported which audit, in which format, when. The files themselves are made
 // in the browser from the saved audit, so nothing is stored twice.
 const router = Router();
 router.use(requireAuth);
+router.use(loadPlan);
 
 router.get("/", (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
@@ -22,6 +25,8 @@ router.post("/", rateLimit({ max: 60, windowMs: 60 * 1000, key: (req) => `u:${re
   const auditId = Number(body.auditId);
   if (!Number.isInteger(auditId) || auditId < 1) return res.status(400).json({ error: "auditId is required.", code: "bad_request" });
   if (!REPORT_FORMATS.includes(body.format)) return res.status(400).json({ error: `format must be one of: ${REPORT_FORMATS.join(", ")}.`, code: "bad_request" });
+  // Free accounts keep the on-screen report and "copy summary"; report files (PDF, HTML, JSON) are a paid feature.
+  if (body.format !== "summary" && !hasFeature(req.plan, "export")) return planRequired(res, "export");
   const report = recordReport(req.user.id, auditId, body.format);
   if (!report) return res.status(404).json({ error: "Audit not found", code: "audit_not_found" }); // also the answer for someone else's audit
   res.status(201).json(report);

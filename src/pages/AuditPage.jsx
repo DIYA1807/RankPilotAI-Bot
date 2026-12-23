@@ -4,6 +4,7 @@ import ScoreRing from "../components/ScoreRing";
 import IssueCard from "../components/IssueCard";
 import ExportBar from "../components/ExportBar";
 import ComparisonPanel from "../components/ComparisonPanel";
+import { UpgradeNote } from "../components/PlanUi";
 import ErrorBanner from "../components/ErrorBanner";
 import { PageHeader, Card, EmptyState } from "../components/ui";
 
@@ -81,7 +82,7 @@ export default function AuditPage({ audit, navigate }) {
             )}
           </div>
 
-          <ComparisonPanel comparison={comparison} />
+          {audit.comparisonLocked ? <UpgradeNote feature="Comparing with your previous audit">Your score history is kept and shows once you upgrade.</UpgradeNote> : <ComparisonPanel comparison={comparison} />}
 
           <Card>
             <div className="hero-score">

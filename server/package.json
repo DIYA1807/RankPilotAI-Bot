@@ -12,7 +12,8 @@
     "dev": "node --watch index.js",
     "test": "node --experimental-test-module-mocks --test",
     "migrate": "node scripts/migrate.js",
-    "backup": "node scripts/backup-db.js"
+    "backup": "node scripts/backup-db.js",
+    "grant-plan": "node scripts/grant-plan.js"
   },
   "keywords": [],
   "author": "",

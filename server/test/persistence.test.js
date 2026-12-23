@@ -15,11 +15,16 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rankpilot-persist-"));
 const DB_PATH = path.join(tmp, "audits.db");
 const PW = "Str0ngPassw0rd!";
 
+const running = new Set();
+after(() => { for (const p of running) p.kill("SIGKILL"); }); // a failed assertion must never leave a server behind
+
 async function startServer() {
   const proc = spawn(process.execPath, ["--no-warnings", "index.js"], {
     cwd: SERVER_DIR,
     env: { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", DB_PATH, TRUST_PROXY: "1", GROQ_API_KEY: "", NODE_ENV: "development" },
   });
+  running.add(proc);
+  proc.once("exit", () => running.delete(proc));
   let output = "";
   proc.stdout.on("data", (d) => { output += d; });
   proc.stderr.on("data", (d) => { output += d; });
@@ -53,10 +58,17 @@ const extracted = (extra) => ({ title: "Acme", metaDescription: "x".repeat(120),
 test("accounts, sessions, audits, comparisons and reports all survive restarting the backend", async () => {
   // ---- first run: create everything ----
   let server = await startServer();
-  assert.match(server.output(), /Applied migration 3/); // a new database is created and migrated on first start
+  assert.match(server.output(), /Applied migration 4/); // a new database is created and migrated on first start
   const reg = await call("POST", "/api/auth/register", { body: { name: "Persist Tester", email: "persist@example.com", password: PW } });
   assert.equal(reg.status, 201);
   const session = { cookie: reg.res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "), csrf: reg.json.csrfToken };
+  { // history comparison is a Pro feature: give this account Business directly in the database file
+    const d = new DatabaseSync(DB_PATH);
+    const t = new Date().toISOString();
+    d.prepare(`INSERT INTO subscriptions (user_id, plan, status, billing_cycle, currency, amount_paid, provider, started_at, current_period_start, current_period_end, created_at, updated_at)
+      VALUES (?, 'business', 'active', 'monthly', 'INR', 0, 'manual', ?, ?, ?, ?, ?)`).run(reg.json.user.id, t, t, new Date(Date.now() + 30 * 86400000).toISOString(), t, t);
+    d.close();
+  }
   assert.equal((await call("PATCH", "/api/auth/profile", { session, body: { name: "Persist Tester", company: "Acme" } })).status, 200);
 
   // audits come from the audit engine in real use; here two are written straight into the database

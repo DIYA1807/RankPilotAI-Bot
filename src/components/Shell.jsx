@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { NAV, PAGE_TITLES, hrefFor } from "../hooks/useHashRoute";
+import { useBilling } from "../hooks/useBilling";
 
 // App frame: sidebar on desktop, slide-in drawer with a top bar on phones.
 export default function Shell({ page, user, onSignOut, children }) {
   // Visitors who are not signed in can use the public audit only; the other pages need an account.
-  const items = user ? NAV : NAV.filter((n) => n.id === "audit");
+  const items = user ? NAV : NAV.filter((n) => n.id === "audit" || n.id === "pricing");
+  const { billing } = useBilling();
   const [open, setOpen] = useState(false);
 
   useEffect(() => { setOpen(false); }, [page]); // close the drawer after navigating
@@ -39,7 +41,7 @@ export default function Shell({ page, user, onSignOut, children }) {
             <div className="account">
               <a className="account-link" href={hrefFor("profile")} aria-current={page === "profile" ? "page" : undefined}>
                 <span className="avatar" aria-hidden="true">{(user.name || user.email).trim()[0].toUpperCase()}</span>
-                <span className="account-text"><strong>{user.name}</strong><small>{user.email}</small></span>
+                <span className="account-text"><strong>{user.name}</strong><small>{user.email}</small>{billing && <small className="plan-badge">{billing.plan[0].toUpperCase() + billing.plan.slice(1)} plan</small>}</span>
               </a>
               <button className="btn sm" onClick={onSignOut}>Sign out</button>
             </div>

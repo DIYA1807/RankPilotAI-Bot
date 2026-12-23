@@ -3,7 +3,7 @@
 // Rows that were seeded before the app started (no owner yet) are given to this user.
 import { DatabaseSync } from "node:sqlite";
 
-export async function signInForTests(base, { dbPath, email = "tester@example.com" } = {}) {
+export async function signInForTests(base, { dbPath, email = "tester@example.com", plan = "business" } = {}) {
   const realFetch = globalThis.fetch;
   const res = await realFetch(`${base}/api/auth/register`, {
     method: "POST",
@@ -16,6 +16,12 @@ export async function signInForTests(base, { dbPath, email = "tester@example.com
   if (dbPath) {
     const db = new DatabaseSync(dbPath);
     db.prepare("UPDATE audits SET user_id = ? WHERE user_id IS NULL").run(user.id);
+    // Older tests exercise paid features, so test users are on Business unless a test asks for plan: "free".
+    if (plan !== "free") {
+      const t = new Date().toISOString();
+      db.prepare(`INSERT INTO subscriptions (user_id, plan, status, billing_cycle, currency, amount_paid, provider, started_at, current_period_start, current_period_end, created_at, updated_at)
+        VALUES (?, ?, 'active', 'monthly', 'INR', 0, 'manual', ?, ?, ?, ?, ?)`).run(user.id, plan, t, t, new Date(Date.now() + 30 * 86400000).toISOString(), t, t);
+    }
     db.close();
   }
   globalThis.fetch = (url, opts = {}) => {

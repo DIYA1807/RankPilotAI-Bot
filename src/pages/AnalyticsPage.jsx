@@ -3,6 +3,7 @@ import { getStats, getHistorySummary, getComparison } from "../api/claude";
 import { useAsync } from "../hooks/useAsync";
 import { hrefFor } from "../hooks/useHashRoute";
 import ComparisonPanel from "../components/ComparisonPanel";
+import { UpgradeNote } from "../components/PlanUi";
 import { LineChart, Donut, Legend, HBars } from "../components/charts";
 import { PageHeader, Card, EmptyState, ErrorState, LoadingBlock, Chip, scoreTone, formatDateTime } from "../components/ui";
 
@@ -144,7 +145,8 @@ function Compare() {
             </select>
           </div>
           {cmp.loading && <LoadingBlock label="Comparing" rows={2} />}
-          {cmp.error && <ErrorState message={cmp.error.message} onRetry={cmp.reload} />}
+          {cmp.error?.code === "plan_required" && <UpgradeNote feature="Audit comparison" />}
+          {cmp.error && cmp.error.code !== "plan_required" && <ErrorState message={cmp.error.message} onRetry={cmp.reload} />}
           {!cmp.loading && !cmp.error && (c ? (
             <>
               {current && c.scoreComparable !== false && (

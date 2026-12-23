@@ -24,6 +24,7 @@ export async function runSeoAudit(url) {
     const msg = data?.error || `HTTP ${response.status}`;
     if (response.status === 401 || response.status === 403) throw new Error("auth:" + msg);
     if (response.status === 429) throw new Error("ratelimit:" + msg);
+    if (response.status === 402) throw new Error("limit:" + msg); // monthly allowance used up
     throw new Error(msg);
   }
 
@@ -34,7 +35,7 @@ export async function runSeoAudit(url) {
 async function request(path = "", options) {
   const response = await apiFetch(`${API_URL}/api/history${path}`, options);
   const data = await readJson(response);
-  if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(data?.error || `HTTP ${response.status}`), { code: data?.code, status: response.status, requiredPlan: data?.requiredPlan });
   return data;
 }
 

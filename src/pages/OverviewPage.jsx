@@ -1,10 +1,13 @@
 import { getStats } from "../api/claude";
+import { useBilling } from "../hooks/useBilling";
+import { PLAN_NAME, UsageMeters, StatusChip } from "../components/PlanUi";
 import { useAsync } from "../hooks/useAsync";
 import { hrefFor } from "../hooks/useHashRoute";
 import { PageHeader, Card, StatCard, EmptyState, ErrorState, LoadingBlock, Chip, scoreTone, formatDateTime, formatDate } from "../components/ui";
 
 export default function OverviewPage({ onOpen }) {
   const { data: s, loading, error, reload } = useAsync(getStats, []);
+  const { billing } = useBilling();
 
   return (
     <>
@@ -12,6 +15,18 @@ export default function OverviewPage({ onOpen }) {
         <a className="btn primary" href={hrefFor("audit")}>＋ Run new audit</a>
       </PageHeader>
 
+      {billing && (
+        <Card title="Your plan" aside={<StatusChip billing={billing} />} className="plan-summary">
+          <div className="row spread" style={{ alignItems: "flex-start", gap: 24 }}>
+            <div style={{ minWidth: 160 }}>
+              <div className="plan-price">{PLAN_NAME[billing.plan]}</div>
+              <div className="faint small" style={{ margin: "4px 0 10px" }}>{billing.subscription && billing.plan !== "free" ? `Until ${formatDate(billing.subscription.renewalDate)}` : "Upgrade for AI, comparison and exports"}</div>
+              <a className="btn sm primary" href={hrefFor(billing.plan === "free" ? "pricing" : "billing")}>{billing.plan === "free" ? "Upgrade" : "Manage plan"}</a>
+            </div>
+            <div style={{ flex: "1 1 260px", minWidth: 220 }}><UsageMeters billing={billing} /></div>
+          </div>
+        </Card>
+      )}
       {loading && !s && <LoadingBlock label="Loading dashboard" rows={4} />}
       {error && !s && <ErrorState message={`Could not load the dashboard: ${error.message}`} onRetry={reload} />}
 

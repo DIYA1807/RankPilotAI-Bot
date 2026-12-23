@@ -12,16 +12,18 @@ export function useAudit() {
   const [error, setError] = useState(null);
   const [log, setLog] = useState([]);
   const [comparison, setComparison] = useState(null);
+  const [comparisonLocked, setComparisonLocked] = useState(false); // the plan does not include comparison
 
   const addLog = (msg) => setLog((prev) => [...prev, msg]);
 
   useEffect(() => {
     setComparison(null);
+    setComparisonLocked(false);
     if (!result?.auditId) return undefined;
     let active = true;
     getComparison(result.auditId)
       .then((d) => active && setComparison(d.comparison))
-      .catch((err) => console.error("Could not compare:", err));
+      .catch((err) => { if (err.code === "plan_required") setComparisonLocked(true); else console.error("Could not compare:", err); });
     return () => { active = false; };
   }, [result?.auditId]);
 
@@ -81,6 +83,6 @@ export function useAudit() {
 
   return {
     url, setUrl: (v) => { setUrl(v); if (urlError) setUrlError(null); },
-    urlError, loading, result, error, log, comparison, run, open, forget, reset,
+    urlError, loading, result, error, log, comparison, comparisonLocked, run, open, forget, reset,
   };
 }

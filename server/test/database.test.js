@@ -31,6 +31,8 @@ async function signUp(email) {
     body: JSON.stringify({ name: "T", email, password: PW }),
   });
   const json = await res.json();
+  const { grantPlan } = await import("../billing/store.js"); // same module instance the server uses
+  grantPlan(json.user.id, "business"); // these tests are about storage and ownership, not plans (see billing.test.js)
   return { cookie: res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "), csrf: json.csrfToken, user: json.user };
 }
 

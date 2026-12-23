@@ -5,8 +5,9 @@
 import * as m001 from "./migrations/001_baseline.js";
 import * as m002 from "./migrations/002_audit_snapshots.js";
 import * as m003 from "./migrations/003_reports.js";
+import * as m004 from "./migrations/004_billing.js";
 
-export const MIGRATIONS = [m001, m002, m003].sort((a, b) => a.id - b.id);
+export const MIGRATIONS = [m001, m002, m003, m004].sort((a, b) => a.id - b.id);
 
 const ensureTable = (db) =>
   db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)");
