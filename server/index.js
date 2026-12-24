@@ -1,8 +1,11 @@
+import "./preflight.js"; // must stay first: refuses to start a misconfigured production server before the database is opened
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import Groq from "groq-sdk";
-import { saveAudit } from "./db.js";
+import { db, saveAudit } from "./db.js";
+import { requestLog } from "./utils/requestLog.js";
+import { startAutoBackup } from "./utils/autoBackup.js";
 import { analyzeHtml } from "./utils/seoChecks.js";
 import { generateSummary } from "./utils/aiSummary.js";
 import historyRoutes from "./routes/history.js";
@@ -29,14 +32,22 @@ if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PRO
 const allowedOrigins = process.env.ALLOWED_ORIGINS
     ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim())
     : /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
-if (process.env.NODE_ENV === "production") {
-    // Cookies are sent with credentials, so production must name the exact frontend origin(s).
-    if (!process.env.ALLOWED_ORIGINS) throw new Error("ALLOWED_ORIGINS is required when NODE_ENV=production (e.g. https://yoursite.com).");
-    if (!process.env.DB_PATH) console.warn("NODE_ENV=production without DB_PATH: the database is stored inside the app folder, which is often erased on redeploy. Point DB_PATH at a persistent disk or volume.");
-    if (!process.env.TRUST_PROXY) console.warn("NODE_ENV=production without TRUST_PROXY: behind a proxy every request will look like plain HTTP and be refused.");
-}
+// Production settings (ALLOWED_ORIGINS, DB_PATH, TRUST_PROXY) are checked in preflight.js before anything starts.
 const isAllowedOrigin = (origin) => (Array.isArray(allowedOrigins) ? allowedOrigins.includes(origin) : allowedOrigins.test(origin));
 app.use(securityHeaders);
+// Health check for the hosting platform and uptime monitors. It sits before the HTTPS guard and CORS because
+// platform checks reach the app over plain HTTP, directly. It reveals nothing but "up" and "database reachable".
+app.get(["/health", "/api/health"], (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+        db.prepare("SELECT 1").get();
+        res.json({ status: "ok", db: "ok", uptimeSeconds: Math.round(process.uptime()) });
+    } catch (err) {
+        console.error("Health check: database error:", err?.message);
+        res.status(503).json({ status: "unavailable", db: "error" });
+    }
+});
+app.use(requestLog()); // method, path, status, duration only (production or LOG_REQUESTS=true)
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(httpsOnlyInProduction);
 // Payment webhooks need the exact raw bytes (the signature is calculated over them), so this route comes
@@ -183,4 +194,31 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 5000;
 // Set HOST=0.0.0.0 when deploying (Render, Railway, Docker...). Default: localhost only.
 const HOST = process.env.HOST || "localhost";
-app.listen(PORT, HOST, () => console.log(`Server running on http://${HOST}:${PORT}`));
+const server = app.listen(PORT, HOST, () => console.log(`Server running on http://${HOST}:${PORT}`));
+
+// Automatic backups: only when BACKUP_DIR is set (see docs/PRODUCTION.md).
+const backups = startAutoBackup({
+    db,
+    dir: process.env.BACKUP_DIR,
+    intervalHours: process.env.BACKUP_INTERVAL_HOURS,
+    keep: Number(process.env.BACKUP_KEEP) || 7,
+});
+
+// Hosting platforms send SIGTERM on every deploy. Stop taking new requests, let running ones finish,
+// close the database cleanly, then exit; after 10 seconds exit anyway.
+let stopping = false;
+function shutdown(signal) {
+    if (stopping) return;
+    stopping = true;
+    console.log(`${signal} received: shutting down.`);
+    backups?.stop();
+    setTimeout(() => process.exit(1), 10_000).unref();
+    server.close(() => {
+        try { db.close(); } catch { /* already closed */ }
+        process.exit(0);
+    });
+    server.closeIdleConnections?.();
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("unhandledRejection", (reason) => console.error("Unhandled promise rejection:", reason?.message || reason));

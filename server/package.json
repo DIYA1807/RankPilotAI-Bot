@@ -13,6 +13,7 @@
     "test": "node --experimental-test-module-mocks --test",
     "migrate": "node scripts/migrate.js",
     "backup": "node scripts/backup-db.js",
+    "restore": "node scripts/restore-db.js",
     "grant-plan": "node scripts/grant-plan.js"
   },
   "keywords": [],

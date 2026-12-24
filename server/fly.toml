@@ -1,0 +1,46 @@
+# Fly.io configuration for the RankPilot AI backend. Nothing is created until YOU run `fly launch` / `fly deploy`
+# (Fly needs a credit card on file; see docs/PRODUCTION.md for the verified costs).
+# Run the fly commands from this server/ folder.
+#
+# Secrets are NOT stored here. Set them with `fly secrets set ...` (list in docs/PRODUCTION.md):
+#   ALLOWED_ORIGINS, APP_URL, GROQ_API_KEY (optional), RAZORPAY_* (optional)
+
+app = "rankpilot-api-CHANGE-ME"   # must be unique on Fly: pick your own name
+primary_region = "sin"            # Singapore (closest region to India that Fly's docs list)
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  HOST = "0.0.0.0"
+  PORT = "8080"
+  TRUST_PROXY = "1"
+  DB_PATH = "/data/rankpilot.db"
+  BACKUP_DIR = "/data/backups"
+  BACKUP_INTERVAL_HOURS = "24"
+  BACKUP_KEEP = "7"
+
+# The persistent volume that holds the database. Without it the data would be lost on every deploy.
+[[mounts]]
+  source = "rankpilot_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"      # always on: SQLite needs exactly one machine with the volume attached
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

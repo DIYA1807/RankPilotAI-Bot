@@ -144,10 +144,13 @@ Backend (`server/.env`):
 | `HOST` | Default `localhost`. Use `0.0.0.0` in Docker or on a host such as Render. |
 | `ALLOWED_ORIGINS` | Comma-separated frontend origins allowed by CORS. Required in production; unset allows any localhost port. |
 | `TRUST_PROXY` | Number of proxies in front of the server (for example `1`). Needed for correct per-client rate limiting behind a proxy. |
-| `DB_PATH` | SQLite file location. Default `server/audits.db`. In production use a persistent disk path (a warning is printed if unset). |
+| `DB_PATH` | SQLite file location. Default `server/audits.db`. In production it is **required** and must point at a persistent disk or volume: the server refuses to start without it. |
 | `DB_JOURNAL_MODE` | `delete` (default, one file, safest in OneDrive or synced folders) or `wal` (faster under heavy concurrent use; adds `-wal` and `-shm` files). |
+| `ALLOW_EPHEMERAL_DB` | `true` lets a production server start without `DB_PATH` (demo only: the database is erased on every redeploy). |
+| `BACKUP_DIR`, `BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP` | Automatic verified database backups (off when `BACKUP_DIR` is empty). Defaults: every 24 h, keep 7. |
+| `LOG_REQUESTS` | One log line per request (method, path, status, time; no query, IP, cookies or bodies). On in production; `true`/`false` overrides. |
 | `AUTO_MIGRATE` | Default on. Set `false` to apply migrations yourself with `npm run migrate`. |
-| `NODE_ENV` | Set `production` on a real deployment: cookies become `Secure`, every request must arrive over HTTPS (set `TRUST_PROXY`), and the server refuses to start without `ALLOWED_ORIGINS`. |
+| `NODE_ENV` | Set `production` on a real deployment: cookies become `Secure`, every request must arrive over HTTPS (set `TRUST_PROXY`), and the server refuses to start without `ALLOWED_ORIGINS`, `DB_PATH` and `TRUST_PROXY`. |
 | `COOKIE_SAMESITE` | `lax` (default), `strict` or `none`. Use `none` only when the frontend and API are on different sites; it forces `Secure`. |
 | `COOKIE_SECURE` | `true` forces the `Secure` flag outside production (for example HTTPS on localhost). |
 | `SESSION_TTL_HOURS` | How long an idle session lasts. Default 168 (7 days). It renews while in use and never lasts more than 30 days. |
@@ -271,7 +274,17 @@ npm run backup                # copy the database (npm run backup -- path/to/fil
 
 To stop automatic migration in production, set `AUTO_MIGRATE=false`; the server then refuses to start while migrations are pending and tells you to run `npm run migrate`.
 
-Production: put `DB_PATH` on a **persistent disk** (for example `/var/data/rankpilot.db`). On hosts with an ephemeral filesystem the file is lost at every deploy. Back it up with `npm run backup`.
+Production: put `DB_PATH` on a **persistent disk** (for example `/var/data/rankpilot.db`). On hosts with an ephemeral filesystem the file is lost at every deploy. Back it up with `npm run backup` (one-off) or set `BACKUP_DIR` for automatic backups; restore with `npm run restore -- <file>` (see `docs/PRODUCTION.md`).
+
+## Deployment
+
+Recommended low-cost setup: frontend on **Cloudflare Pages** (free), backend on **Fly.io** with a persistent volume for the SQLite file, and one domain with `app.` and `api.` subdomains (same site, so the login cookie stays `SameSite=Lax`). Render's free web service is not suitable because its filesystem is temporary and disks need a paid instance.
+
+- Backend files: `server/Dockerfile`, `server/fly.toml`, `server/.dockerignore`. Health check: `GET /health` (`{"status":"ok","db":"ok"}`, or 503 if the database is unreachable).
+- Frontend: build command `npm run build`, output `dist`, one variable `VITE_API_URL=https://api.yourdomain` (public, never a secret). `public/_headers` adds security headers; the app uses `#/` routes so refresh needs no rewrite rules.
+- In production the server **refuses to start** without `ALLOWED_ORIGINS`, `DB_PATH` and `TRUST_PROXY`, so user data cannot silently end up on a temporary disk.
+- Backups: `BACKUP_DIR=/data/backups` writes a verified copy every 24 h; `npm run restore -- <file> [--yes]` restores one (server stopped). Keep an off-site copy too.
+- Full step-by-step guide, verified costs, environment variables, rollback and troubleshooting: **[docs/PRODUCTION.md](docs/PRODUCTION.md)**. Nothing is deployed by merely merging this code; you create the hosting accounts yourself.
 
 ## Security notes
 
@@ -283,13 +296,13 @@ Production: put `DB_PATH` on a **persistent disk** (for example `/var/data/rankp
 
 ## Known limitations
 
-- Single-page audits only. There are no plans or usage limits yet. Accounts are email and password only (no email verification, no two-factor sign-in), and registering with an existing email reveals that the email is taken.
+- Single-page audits only. Accounts are email and password only (no email verification, no two-factor sign-in), and registering with an existing email reveals that the email is taken.
 - Pages that build their content with JavaScript are audited from the HTML the server sends, not the rendered page.
 - AI results depend on the model you choose and can be wrong. Content analysis sees at most 2,500 characters of text, and readability is English only. The plan makes two model calls when no content analysis was generated first.
 - SQLite is a single file with one writer: fine for one server, not for several instances sharing a database. Statistics look at the newest 1000 audits.
 - Audit history is stored per account. Deleting an account is not offered in the app yet (the database already cascades if you remove a user).
 - The rate limiter and cache are in memory, so they reset on restart and are not shared between several server instances.
-- Dependency audits currently report vulnerabilities in the server's production dependencies. They are tracked for a follow-up and are not fixed in this change.
+- `npm audit` is clean for the frontend. The server still reports advisories in the HTML-parsing libraries behind `cheerio` (CPU cost on deeply nested pages); no non-breaking fix exists yet, so page size, timeout and rate limits are the mitigation.
 
 ## About
 
