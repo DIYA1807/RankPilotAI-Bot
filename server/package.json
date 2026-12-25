@@ -14,7 +14,8 @@
     "migrate": "node scripts/migrate.js",
     "backup": "node scripts/backup-db.js",
     "restore": "node scripts/restore-db.js",
-    "grant-plan": "node scripts/grant-plan.js"
+    "grant-plan": "node scripts/grant-plan.js",
+    "metrics": "node scripts/metrics.js"
   },
   "keywords": [],
   "author": "",

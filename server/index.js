@@ -10,6 +10,8 @@ import { analyzeHtml } from "./utils/seoChecks.js";
 import { generateSummary } from "./utils/aiSummary.js";
 import historyRoutes from "./routes/history.js";
 import reportsRoutes from "./routes/reports.js";
+import growthRoutes from "./routes/growth.js";
+import { recordEvent } from "./growth.js";
 import { createProvider } from "./ai/provider.js";
 import { createAiRouter } from "./routes/ai.js";
 import { safeFetch, UnsafeUrlError } from "./utils/safeFetch.js";
@@ -80,6 +82,7 @@ app.use("/api/auth", createAuthRouter());
 app.use("/api/history", historyRoutes);
 app.use("/api/reports", reportsRoutes);
 app.use("/api/billing", createBillingRouter());
+app.use("/api", growthRoutes); // page-view counter and feedback form (see growth.js)
 
 // AI assistant features (provider is chosen from the environment; see ai/provider.js)
 const aiProvider = createProvider();
@@ -158,6 +161,7 @@ app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, 
         }
 
         if (req.user) countUse(req, "audit");
+        recordEvent(req.user ? "audit_member" : "audit_anonymous"); // anonymous counter only, never throws
         setCache(cacheKey, parsed);
 
         res.json(parsed);

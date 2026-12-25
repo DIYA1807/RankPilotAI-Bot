@@ -286,6 +286,19 @@ Recommended low-cost setup: frontend on **Cloudflare Pages** (free), backend on 
 - Backups: `BACKUP_DIR=/data/backups` writes a verified copy every 24 h; `npm run restore -- <file> [--yes]` restores one (server stopped). Keep an off-site copy too.
 - Full step-by-step guide, verified costs, environment variables, rollback and troubleshooting: **[docs/PRODUCTION.md](docs/PRODUCTION.md)**. Nothing is deployed by merely merging this code; you create the hosting accounts yourself.
 
+## Growth, marketing and analytics (Phase 8)
+
+Plans and drafts live in `docs/growth/` (nothing in them has been sent, posted or paid for):
+[positioning](docs/growth/01-positioning.md), [SEO and content](docs/growth/02-seo-and-content.md), [acquisition and validation](docs/growth/03-acquisition-and-validation.md), [launch and 30-day calendar](docs/growth/04-launch-and-calendar.md), [revenue, budget and KPIs](docs/growth/05-revenue-budget-kpis.md).
+
+What was added to the app:
+- A public landing page at `/` for signed-out visitors (signed-in users still land on Overview). It uses live prices from `/api/billing/plans` and contains no testimonials, user counts or performance numbers.
+- A public feedback page (`#/feedback`) stored in the `feedback` table.
+- Cookieless analytics: `POST /api/analytics/pageview` increments a daily counter per page name (no IP, cookie or user agent is stored; Do Not Track and Global Privacy Control are respected). Audits are counted as `audit_anonymous` or `audit_member`.
+- `cd server && npm run metrics -- --days 30 [--feedback]` prints visitors, signups, first audits, returning users, free-to-paid conversion, cancellations, revenue (live payments only) and feedback.
+- `npm run build` also writes static pages for search engines, `robots.txt` and, when `SITE_URL` is set, `sitemap.xml` (`scripts/generate-seo.mjs`).
+- Migration 005 adds `events_daily` and `feedback`.
+
 ## Security notes
 
 - Only public `http` / `https` URLs on the default port are fetched. Private, loopback, link-local and similar addresses are rejected, the address is checked at connection time, and every redirect is validated again (max 5).

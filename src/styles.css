@@ -216,3 +216,34 @@ h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 .meter { height: 8px; border-radius: 99px; background: var(--border); overflow: hidden; }
 .meter > span { display: block; height: 100%; border-radius: 99px; transition: width 0.3s; }
 .plan-badge { color: var(--accent); }
+
+/* ---------- public landing page (Phase 8) ---------- */
+.lp { min-height: 100vh; }
+.lp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 1080px; margin: 0 auto; padding: 16px; }
+.lp-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+.lp-nav { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.lp-nav > a:not(.btn) { color: var(--muted); text-decoration: none; }
+.lp-nav > a:not(.btn):hover { color: var(--text); }
+.lp-main { max-width: 1080px; margin: 0 auto; padding: 0 16px 40px; }
+.lp-hero { padding: 36px 0 28px; max-width: 760px; }
+.lp-hero h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 14px; }
+.lp-lead { font-size: 17px; color: var(--muted); margin: 0 0 22px; }
+.lp-try { display: flex; gap: 10px; flex-wrap: wrap; }
+.lp-try .input { flex: 1 1 260px; }
+.lp-section { margin-top: 44px; }
+.lp-section h2 { margin: 0 0 16px; font-size: 24px; }
+.lp-section h3 { margin: 0 0 6px; font-size: 16px; }
+.lp-section p { margin: 0; }
+.lp-grid { display: grid; gap: 14px; }
+.lp-grid.three { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.lp-grid.two { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.lp-num { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; margin-bottom: 10px; }
+.lp-example { margin-top: 14px; }
+.lp-faq { display: flex; flex-direction: column; gap: 10px; }
+.lp-faq summary { cursor: pointer; font-weight: 600; }
+.lp-faq p { margin-top: 10px; }
+.lp-cta { text-align: center; padding: 28px 16px; }
+.lp-foot { max-width: 1080px; margin: 0 auto; padding: 20px 16px 40px; display: flex; gap: 18px; flex-wrap: wrap; color: var(--faint); border-top: 1px solid var(--border); }
+.lp-foot a { color: var(--muted); }
+textarea.input { width: 100%; resize: vertical; font-family: inherit; }
+@media (max-width: 520px) { .lp-top { padding: 12px; } .lp-hero { padding-top: 20px; } .lp-nav { gap: 8px; } }

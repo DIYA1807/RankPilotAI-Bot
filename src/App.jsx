@@ -14,12 +14,15 @@ import SettingsPage from "./pages/SettingsPage";
 import ProfilePage from "./pages/ProfilePage";
 import PricingPage from "./pages/PricingPage";
 import BillingPage from "./pages/BillingPage";
+import HomePage from "./pages/HomePage";
+import FeedbackPage from "./pages/FeedbackPage";
+import { trackPageview } from "./api/analytics";
 import { BillingProvider, useBilling } from "./hooks/useBilling";
 import { LoginPage, SignupPage, ForgotPasswordPage, ResetPasswordPage } from "./pages/AuthPages";
 import { ErrorState } from "./components/ui";
 
 // Pages that need an account. The Website Audit page stays public.
-const PRIVATE_PAGES = [...NAV.map((n) => n.id).filter((id) => id !== "audit" && id !== "pricing"), "profile"];
+const PRIVATE_PAGES = [...NAV.map((n) => n.id).filter((id) => id !== "audit" && id !== "pricing" && id !== "feedback"), "profile"];
 
 // The usage numbers change after every audit; this keeps them current without each page asking.
 function BillingRefresh({ auditId }) {
@@ -31,20 +34,24 @@ function BillingRefresh({ auditId }) {
 export default function App() {
   const auth = useAuth();
   const { user, loading } = auth;
-  const { page, params, navigate } = useHashRoute();
+  const { page: routePage, params, navigate } = useHashRoute();
+  const page = routePage === "home" && user ? "overview" : routePage; // signed-in users skip the landing page
   const audit = useAudit();
   const [notice, setNotice] = useState(null);
   const lastUserId = useRef(null);
   const justSignedOut = useRef(false); // an explicit sign-out should not remember the page as "next"
 
   const isAuthPage = AUTH_PAGES.includes(page);
-  const needsLogin = !user && !isAuthPage && page !== "audit" && page !== "pricing";
+  const needsLogin = !user && !isAuthPage && page !== "audit" && page !== "pricing" && page !== "home" && page !== "feedback";
   const leavingAuthPage = Boolean(user) && isAuthPage && page !== "reset-password";
 
   useEffect(() => {
-    document.title = `${PAGE_TITLES[page]} · RankPilot AI`;
+    document.title = page === "home" ? "RankPilot AI · Technical SEO audit for one page" : `${PAGE_TITLES[page]} · RankPilot AI`;
     setNotice(null);
   }, [page]);
+
+  // Privacy-friendly page-view counter for public pages (no cookies, nothing personal; skipped for Do Not Track)
+  useEffect(() => { if (!loading) trackPageview(page); }, [page, loading]);
 
   // After signing out or switching account, do not leave the last person's audit on screen
   useEffect(() => {
@@ -94,6 +101,8 @@ export default function App() {
     return <ResetPasswordPage params={params} />;
   }
 
+  if (page === "home") return <HomePage audit={audit} navigate={navigate} />;
+
   return (
     <BillingProvider user={user}>
     <BillingRefresh auditId={audit.result?.auditId} />
@@ -113,6 +122,7 @@ export default function App() {
       {page === "profile" && <ProfilePage auth={auth} />}
       {page === "pricing" && <PricingPage user={user} navigate={navigate} />}
       {page === "billing" && <BillingPage params={params} />}
+      {page === "feedback" && <FeedbackPage user={user} />}
     </Shell>
     </BillingProvider>
   );

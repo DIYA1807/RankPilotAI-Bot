@@ -45,7 +45,7 @@ test("upgrading a Phase 1-3 database keeps every audit and fills the new columns
   for (const r of rows) ins.run(...r);
   const before = db.prepare("SELECT * FROM audits ORDER BY id").all();
 
-  assert.deepEqual(runMigrations(db), [1, 2, 3, 4]);
+  assert.deepEqual(runMigrations(db), [1, 2, 3, 4, 5]);
 
   const after = db.prepare("SELECT * FROM audits ORDER BY id").all();
   assert.equal(after.length, 3);
@@ -73,7 +73,7 @@ test("upgrading a Phase 4 database keeps users, sessions and owned audits", () =
   const { db } = open();
   runMigrations(db); // build the final schema, then rewind it to what Phase 4 had
   db.exec("PRAGMA foreign_keys = OFF");
-  db.exec("DROP TABLE usage_counters; DROP TABLE webhook_events; DROP TABLE payments; DROP TABLE subscriptions; DROP TABLE reports; DROP TABLE audits; DROP TABLE schema_migrations");
+  db.exec("DROP TABLE feedback; DROP TABLE events_daily; DROP TABLE usage_counters; DROP TABLE webhook_events; DROP TABLE payments; DROP TABLE subscriptions; DROP TABLE reports; DROP TABLE audits; DROP TABLE schema_migrations");
   db.exec("CREATE TABLE audits (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, score INTEGER NOT NULL, created_at TEXT NOT NULL, result TEXT NOT NULL, user_id INTEGER)");
   db.exec("CREATE INDEX idx_audits_user ON audits (user_id, id)");
   db.prepare("INSERT INTO users (id, email, name, password_hash, created_at, updated_at) VALUES (1, 'a@x.com', 'A', 'h', 't', 't')").run();
@@ -83,7 +83,7 @@ test("upgrading a Phase 4 database keeps users, sessions and owned audits", () =
   ins.run("https://ghost.test/", 20, "2026-01-02T00:00:00.000Z", record("https://ghost.test/", 20), 99); // owner no longer exists
   db.exec("PRAGMA foreign_keys = ON");
 
-  assert.deepEqual(runMigrations(db), [1, 2, 3, 4]);
+  assert.deepEqual(runMigrations(db), [1, 2, 3, 4, 5]);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 1);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions").get().n, 1);
   assert.equal(db.prepare("SELECT user_id FROM audits WHERE url = 'https://a.test/'").get().user_id, 1);

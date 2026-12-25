@@ -5,7 +5,7 @@ import { useBilling } from "../hooks/useBilling";
 // App frame: sidebar on desktop, slide-in drawer with a top bar on phones.
 export default function Shell({ page, user, onSignOut, children }) {
   // Visitors who are not signed in can use the public audit only; the other pages need an account.
-  const items = user ? NAV : NAV.filter((n) => n.id === "audit" || n.id === "pricing");
+  const items = user ? NAV : NAV.filter((n) => n.id === "audit" || n.id === "pricing" || n.id === "feedback");
   const { billing } = useBilling();
   const [open, setOpen] = useState(false);
 

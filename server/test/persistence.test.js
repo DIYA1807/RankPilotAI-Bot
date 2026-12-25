@@ -58,7 +58,7 @@ const extracted = (extra) => ({ title: "Acme", metaDescription: "x".repeat(120),
 test("accounts, sessions, audits, comparisons and reports all survive restarting the backend", async () => {
   // ---- first run: create everything ----
   let server = await startServer();
-  assert.match(server.output(), /Applied migration 4/); // a new database is created and migrated on first start
+  assert.match(server.output(), /Applied migration 5/); // a new database is created and migrated on first start
   const reg = await call("POST", "/api/auth/register", { body: { name: "Persist Tester", email: "persist@example.com", password: PW } });
   assert.equal(reg.status, 201);
   const session = { cookie: reg.res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "), csrf: reg.json.csrfToken };
