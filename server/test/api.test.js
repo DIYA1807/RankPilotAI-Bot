@@ -165,3 +165,21 @@ test("the rate limit still applies (10 audits per minute per client)", async () 
   }
   assert.ok(limited >= 1, "expected at least one 429");
 });
+
+test("a deeply nested page gets a controlled error and /health keeps answering", async () => {
+  pages.set("https://example.com/nested", { body: "<div>".repeat(60_000) });
+  const pending = audit("https://example.com/nested");
+  const start = Date.now();
+  const health = await fetch(`${BASE}/health`);
+  assert.equal(health.status, 200);
+  assert.ok(Date.now() - start < 1000, "the server was blocked");
+  const res = await pending;
+  assert.equal(res.status, 422);
+  assert.equal((await res.json()).code, "PARSE_TOO_COMPLEX");
+});
+
+test("an oversized page is refused with 413", async () => {
+  pages.set("https://example.com/huge", { body: "a".repeat(3 * 1024 * 1024 + 1) });
+  const res = await audit("https://example.com/huge");
+  assert.equal(res.status, 413);
+});

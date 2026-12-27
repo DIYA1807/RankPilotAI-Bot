@@ -6,7 +6,7 @@ import Groq from "groq-sdk";
 import { db, saveAudit } from "./db.js";
 import { requestLog } from "./utils/requestLog.js";
 import { startAutoBackup } from "./utils/autoBackup.js";
-import { analyzeHtml } from "./utils/seoChecks.js";
+import { parseHtml, ParseError } from "./utils/parsePool.js";
 import { generateSummary } from "./utils/aiSummary.js";
 import historyRoutes from "./routes/history.js";
 import reportsRoutes from "./routes/reports.js";
@@ -123,7 +123,10 @@ app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, 
         const finalUrl = pageRes.url || url;
 
         // Score, issues and passed checks are computed from the real HTML (no AI involved).
-        const analysis = analyzeHtml(html, { finalUrl, headers: pageRes.headers });
+        // Parsing runs in a worker thread with a time limit, so a hostile page cannot freeze the server.
+        // Only the one response header the checks read is passed across (Headers cannot be copied to a thread).
+        const headers = { "x-robots-tag": pageRes.headers.get("x-robots-tag") };
+        const analysis = await parseHtml("audit", html, { finalUrl, headers });
 
         // The AI only writes the short summary; if it fails, a plain summary is used instead.
         const { summary, source } = await generateSummary({
@@ -166,6 +169,7 @@ app.post("/api/audit", rateLimit({ max: 10, windowMs: 60 * 1000 }), async (req, 
 
         res.json(parsed);
     } catch (err) {
+        if (err instanceof ParseError) return res.status(err.status).json({ error: err.message, code: err.code });
         console.error(err);
         const unsafe = err instanceof UnsafeUrlError ? err : err.cause instanceof UnsafeUrlError ? err.cause : null;
         if (unsafe || err.message?.includes("Private or internal")) {
