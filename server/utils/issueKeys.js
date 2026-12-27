@@ -28,6 +28,8 @@ export function compareAudits(previous, latest) {
     previousDate: previous.createdAt,
     previousScore: previous.score,
     scoreChange: latest.score - previous.score,
+    // Audits saved before deterministic-v1 were scored by the AI, so their scores can't be compared.
+    scoreComparable: (previous.full.scoreMethod || "ai") === (latest.full.scoreMethod || "ai"),
     resolved: before.filter((p) => !after.includes(p)),
     added: after.filter((p) => !before.includes(p)),
   };

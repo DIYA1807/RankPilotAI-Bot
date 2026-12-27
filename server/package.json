@@ -10,7 +10,12 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --experimental-test-module-mocks --test",
+    "migrate": "node scripts/migrate.js",
+    "backup": "node scripts/backup-db.js",
+    "restore": "node scripts/restore-db.js",
+    "grant-plan": "node scripts/grant-plan.js",
+    "metrics": "node scripts/metrics.js"
   },
   "keywords": [],
   "author": "",
@@ -21,6 +26,7 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "groq-sdk": "^1.6.0",
+    "htmlparser2": "^10.1.0",
     "node-fetch": "^3.3.2"
   }
 }

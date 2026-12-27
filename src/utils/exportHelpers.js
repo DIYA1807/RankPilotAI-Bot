@@ -61,7 +61,7 @@ export function buildHtmlReport(result) {
   const sevColor = (s) =>
     s === "critical" ? "#ff6b6b" : s === "warning" ? "#ffcc00" : "#00cfff";
   const catColor = (c) =>
-    ({ Meta: "#00ff88", Content: "#00cfff", OpenGraph: "#bf7fff", Schema: "#ffcc00", Performance: "#ff6b6b", Accessibility: "#ff9f43" }[c] || "#aaa");
+    ({ Meta: "#00ff88", Content: "#00cfff", OpenGraph: "#bf7fff", Schema: "#ffcc00", Performance: "#ff6b6b", Accessibility: "#ff9f43", Technical: "#7dd3fc" }[c] || "#aaa");
 
   const issueRows = (result.issues || [])
     .map(
@@ -120,6 +120,41 @@ export function buildHtmlReport(result) {
 </div>
 </body>
 </html>`;
+}
+
+// Short version of a report, for pasting into a message or ticket
+export function buildSummaryText(result) {
+  const issues = result.issues || [];
+  const count = (s) => issues.filter((i) => i.severity === s).length;
+  const critical = issues.filter((i) => i.severity === "critical").slice(0, 5);
+  const lines = [
+    `${BRAND} - SEO audit summary`,
+    `URL: ${result.url}`,
+    `Score: ${result.score}/100`,
+    `Issues: ${issues.length} (Critical ${count("critical")}, Warning ${count("warning")}, Info ${count("info")})`,
+  ];
+  if (result.summary) lines.push("", result.summary);
+  if (critical.length) lines.push("", "Top critical issues:", ...critical.map((i) => `- ${i.title}`));
+  return lines.join("\n");
+}
+
+// Clipboard copy that also works on plain-http pages; resolves to true when the text was copied
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const area = Object.assign(document.createElement("textarea"), { value: text });
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
 }
 
 export function downloadFile(content, filename, type) {

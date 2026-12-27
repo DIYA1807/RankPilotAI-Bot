@@ -1,24 +1,33 @@
 import { useState } from "react";
 import jsPDF from "jspdf";
-import { buildPlainText, buildHtmlReport, downloadFile } from "../utils/exportHelpers";
+import { buildPlainText, buildHtmlReport, downloadFile, copyText } from "../utils/exportHelpers";
+import { recordExport } from "../api/claude";
+import { useHasFeature } from "../hooks/useBilling";
+import { hrefFor } from "../hooks/useHashRoute";
 
-export default function ExportBar({ result }) {
+export default function ExportBar({ result, onExported }) {
   const [copied, setCopied] = useState(false);
+  const canExport = useHasFeature("export") !== false; // false only once the server has said the plan has no report files
+  // Notes the export in the account's report activity (metadata only); the file itself is not stored.
+  const logExport = async (format) => { if (await recordExport(result.auditId, format)) onExported?.(); };
 
   const copyReport = async () => {
-    await navigator.clipboard.writeText(buildPlainText(result));
+    if (!(await copyText(buildPlainText(result)))) return; // clipboard blocked: nothing copied, nothing recorded
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+    logExport("summary");
   };
 
   const downloadJson = () => {
     const hostname = new URL(result.url).hostname;
     downloadFile(JSON.stringify(result, null, 2), `seo-audit-${hostname}-${Date.now()}.json`, "application/json");
+    logExport("json");
   };
 
   const downloadHtml = () => {
     const hostname = new URL(result.url).hostname;
     downloadFile(buildHtmlReport(result), `seo-audit-${hostname}-${Date.now()}.html`, "text/html");
+    logExport("html");
   };
 
   const downloadPdf = () => {
@@ -163,29 +172,36 @@ export default function ExportBar({ result }) {
 
     const hostname = new URL(result.url).hostname;
     doc.save(`seo-audit-${hostname}-${Date.now()}.pdf`);
+    logExport("pdf");
   };
 
   const btnStyle = (accent) => ({
-    background: "#0d1117",
+    background: "#111826",
     color: accent,
     border: `1px solid ${accent}44`,
     borderRadius: "5px",
     padding: "7px 14px",
     fontSize: "11px",
-    fontFamily: "monospace",
+    fontFamily: "inherit",
     cursor: "pointer",
     transition: "all 0.15s",
   });
 
   return (
     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "20px", alignItems: "center" }}>
-      <span style={{ color: "#333", fontSize: "11px", marginRight: "4px" }}>EXPORT:</span>
-      <button onClick={copyReport} style={btnStyle(copied ? "#00ff88" : "#aaa")}>
+      <span style={{ color: "#5b6577", fontSize: "11px", marginRight: "4px" }}>EXPORT:</span>
+      <button onClick={copyReport} style={btnStyle(copied ? "#34d399" : "#aaa")}>
         {copied ? "✓ COPIED!" : "⎘ Copy Report"}
       </button>
-      <button onClick={downloadJson} style={btnStyle("#bf7fff")}>↓ JSON</button>
-      <button onClick={downloadHtml} style={btnStyle("#00cfff")}>↓ HTML Report</button>
-      <button onClick={downloadPdf} style={btnStyle("#ff6b6b")}>↓ PDF</button>
+      {canExport ? (
+        <>
+          <button onClick={downloadJson} style={btnStyle("#a78bfa")}>↓ JSON</button>
+          <button onClick={downloadHtml} style={btnStyle("#38bdf8")}>↓ HTML Report</button>
+          <button onClick={downloadPdf} style={btnStyle("#f87171")}>↓ PDF</button>
+        </>
+      ) : (
+        <a href={hrefFor("pricing")} title="PDF, HTML and JSON report files are part of the Pro plan" style={{ ...btnStyle("#a78bfa"), textDecoration: "none" }}>🔒 JSON, HTML and PDF reports · Pro</a>
+      )}
     </div>
   );
 }
