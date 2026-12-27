@@ -2,7 +2,7 @@
 // and the main thread must stay free while a page is being parsed.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseHtml, PARSE_LIMITS } from "../utils/parsePool.js";
+import { parseHtml, workersStarted, PARSE_LIMITS } from "../utils/parsePool.js";
 import { analyzeHtml } from "../utils/seoChecks.js";
 import { extractContent } from "../utils/pageContent.js";
 
@@ -19,6 +19,15 @@ test("the worker returns exactly what the direct functions return", async () => 
   assert.deepEqual(await parseHtml("audit", PAGE, { finalUrl: URL_, headers }), analyzeHtml(PAGE, { finalUrl: URL_, headers }));
   const opts = { url: URL_, keyword: "text", title: "A normal page title for testing" };
   assert.deepEqual(await parseHtml("content", PAGE, opts), extractContent(PAGE, opts));
+});
+
+test("a worker is reused between pages, including after a refused page", async () => {
+  await parseHtml("audit", PAGE, { finalUrl: URL_ });
+  const before = workersStarted();
+  await parseHtml("audit", PAGE, { finalUrl: URL_ });
+  await assert.rejects(parseHtml("audit", nested(1000), { finalUrl: URL_ }));
+  await parseHtml("content", PAGE);
+  assert.equal(workersStarted(), before);
 });
 
 test("deeply nested HTML is refused quickly", async () => {

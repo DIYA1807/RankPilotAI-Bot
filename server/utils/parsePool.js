@@ -1,5 +1,6 @@
-// The only way the server parses fetched HTML. Each job runs in its own worker thread with a hard time limit,
-// a memory limit and complexity limits; only a few run at once and the waiting line is bounded.
+// The only way the server parses fetched HTML. Jobs run in a worker thread with a hard time limit, a memory
+// limit and complexity limits; only a few run at once and the waiting line is bounded. A worker is reused
+// between jobs, because starting one can take seconds on a slow or busy machine.
 import { Worker } from "node:worker_threads";
 
 const WORKER_URL = new URL("./parseWorker.js", import.meta.url);
@@ -15,6 +16,7 @@ export const PARSE_LIMITS = Object.freeze({
   maxDepth: 512,                 // nested elements; browsers stop nesting at about this depth
   maxElements: 100_000,
   timeoutMs: setting("PARSE_TIMEOUT_MS", 5000),
+  startupTimeoutMs: 30_000,      // starting a worker is our own cost, so it is not part of the page's time limit
   contentTimeoutFactor: 3,       // text analysis for the AI features is much slower: about 5 s for a normal 3 MB page
   memoryMb: 256,
   concurrency: setting("PARSE_CONCURRENCY", 1), // two large pages at once need about 400 MB; raise only with more memory
@@ -53,29 +55,73 @@ function freeSlot() {
   else active--;
 }
 
+const idle = []; // workers that are ready for the next job
+let started = 0;
+export const workersStarted = () => started; // for tests
+
+function startWorker(limits) {
+  started++;
+  const worker = new Worker(WORKER_URL, { resourceLimits: { maxOldGenerationSizeMb: limits.memoryMb } });
+  const slot = { worker, ready: false, notify: () => {} };
+  worker.on("message", (m) => {
+    if (m.ready) slot.ready = true;
+    slot.notify(m);
+  });
+  worker.on("error", (err) => {
+    slot.failure = { code: err?.code === "ERR_WORKER_OUT_OF_MEMORY" ? "PARSE_TOO_COMPLEX" : "PARSE_FAILED", detail: err?.message };
+  });
+  worker.on("exit", () => {
+    const i = idle.indexOf(slot);
+    if (i !== -1) idle.splice(i, 1);
+    slot.notify({ exited: true });
+  });
+  return slot;
+}
+
 function runWorker(task, html, options, limits) {
+  const slot = idle.pop() || startWorker(limits);
+  const { worker } = slot;
+  worker.ref();
   return new Promise((resolve, reject) => {
-    const worker = new Worker(WORKER_URL, {
-      workerData: { task, html, options, limits: { maxDepth: limits.maxDepth, maxElements: limits.maxElements } },
-      resourceLimits: { maxOldGenerationSizeMb: limits.memoryMb },
-    });
     let outcome = null;
-    const timer = setTimeout(() => {
-      outcome ??= { code: "PARSE_TIMEOUT" };
-      worker.terminate(); // stops the thread even in the middle of a long synchronous parse
-    }, limits.timeoutMs);
-    worker.on("message", (m) => { outcome ??= m; });
-    worker.on("error", (err) => {
-      outcome ??= { code: err?.code === "ERR_WORKER_OUT_OF_MEMORY" ? "PARSE_TOO_COMPLEX" : "PARSE_FAILED", detail: err?.message };
-    });
-    // Settle only once the thread is really gone, so the concurrency limit is true
-    worker.on("exit", () => {
+    let timer;
+    const stopAfter = (ms, code) => {
       clearTimeout(timer);
-      if (outcome?.ok) return resolve(outcome.result);
+      timer = setTimeout(() => {
+        outcome ??= { code };
+        worker.terminate(); // stops the thread even in the middle of a long synchronous parse
+      }, ms);
+    };
+    const fail = () => {
       const code = outcome?.code || "PARSE_FAILED";
       console.warn(`HTML ${task} parsing stopped: ${code}${outcome?.detail ? ` (${outcome.detail})` : ""}`);
       reject(new ParseError(code));
-    });
+    };
+    const send = () => {
+      stopAfter(limits.timeoutMs, "PARSE_TIMEOUT"); // the page's time limit starts here, not while the worker loads
+      worker.postMessage({ task, html, options, limits: { maxDepth: limits.maxDepth, maxElements: limits.maxElements } });
+    };
+
+    slot.notify = (m) => {
+      if (m.ready) return send();
+      // Settle a killed or crashed job only once the thread is really gone, so the concurrency limit is true
+      if (m.exited) {
+        clearTimeout(timer);
+        outcome ??= slot.failure;
+        return fail();
+      }
+      if (outcome) return; // the time limit has already fired
+      clearTimeout(timer);
+      outcome = m;
+      slot.notify = () => {};
+      worker.unref(); // an idle worker never keeps the process alive
+      idle.push(slot);
+      if (m.ok) resolve(m.result);
+      else fail();
+    };
+
+    if (slot.ready) send();
+    else stopAfter(limits.startupTimeoutMs, "PARSE_BUSY");
   });
 }
 
