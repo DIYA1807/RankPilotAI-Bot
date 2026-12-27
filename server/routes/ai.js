@@ -4,7 +4,8 @@ import { safeFetch, UnsafeUrlError } from "../utils/safeFetch.js";
 import { rateLimit } from "../utils/rateLimit.js";
 import { requireAuth } from "../auth/middleware.js";
 import { requireFeature, quotaExceeded, countUse } from "../billing/entitlements.js";
-import { extractContent, cleanKeyword } from "../utils/pageContent.js";
+import { cleanKeyword } from "../utils/pageContent.js";
+import { parseHtml, ParseError } from "../utils/parsePool.js";
 import { AiError } from "../ai/provider.js";
 import { explainIssues, suggestTitles, suggestDescriptions, analyzeContent, buildPlan } from "../ai/service.js";
 
@@ -43,7 +44,7 @@ export function createAiRouter({ provider }) {
     if (!page.ok) throw new AiError("page_unavailable", `The page could not be fetched again (HTTP ${page.status}).`, 400);
     if (!(page.headers.get("content-type") || "").includes("html")) throw new AiError("page_unavailable", "That URL did not return an HTML page.", 400);
     const e = audit.full.extracted || {};
-    const content = extractContent(await page.text(), {
+    const content = await parseHtml("content", await page.text(), {
       lang: e.lang || null, title: e.title || "", metaDescription: e.metaDescription || "", h1: e.h1Text || "", url, keyword,
     });
     contents.set(key, content);
@@ -51,6 +52,7 @@ export function createAiRouter({ provider }) {
   }
 
   function fail(res, err) {
+    if (err instanceof ParseError) return res.status(err.status).json({ error: err.message, code: err.code });
     if (err instanceof AiError) return res.status(err.status).json({ error: err.message, code: err.code });
     const unsafe = err instanceof UnsafeUrlError ? err : err?.cause instanceof UnsafeUrlError ? err.cause : null;
     if (unsafe || err?.message?.includes("Private or internal")) return res.status(400).json({ error: "This page can't be analysed. Use a public website.", code: "page_unavailable" });
