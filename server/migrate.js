@@ -2,6 +2,7 @@
 // Applied migrations are recorded in the schema_migrations table, so every one runs exactly once.
 // Each migration runs in its own transaction: if it fails, it is rolled back and nothing is half-applied.
 // Before the first pending migration touches an existing database, a copy is saved next to it (*.bak).
+import { withBackupLock } from "./utils/dbLock.js";
 import * as m001 from "./migrations/001_baseline.js";
 import * as m002 from "./migrations/002_audit_snapshots.js";
 import * as m003 from "./migrations/003_reports.js";
@@ -27,7 +28,7 @@ function backupBeforeMigrating(db, nextId) {
   const hasData = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('audits', 'users')").get().n > 0;
   if (!hasData) return null; // brand-new database: nothing to protect
   const target = `${file}.pre-migration-${nextId}-${new Date().toISOString().replace(/[:.]/g, "-")}.bak`;
-  db.prepare("VACUUM INTO ?").run(target);
+  withBackupLock(db, () => db.prepare("VACUUM INTO ?").run(target));
   return target;
 }
 

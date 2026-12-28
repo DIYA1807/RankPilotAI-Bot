@@ -35,3 +35,17 @@ export function acquireDbLock(dbPath, mode = "shared", { waitMs = 0 } = {}) {
     lock.close();
   };
 }
+
+// Runs one backup (synchronous work) under the shared lock of the database behind this handle, so that a
+// restore cannot replace the file meanwhile, also when the caller never locked it. Shared locks stack: a
+// process that already holds one (db.js does) keeps it after this one is released.
+export function withBackupLock(db, work) {
+  const file = db.prepare("PRAGMA database_list").all().find((d) => d.name === "main")?.file;
+  if (!file) return work(); // in-memory database
+  const release = acquireDbLock(file, "shared", { waitMs: 2000 });
+  try {
+    return work();
+  } finally {
+    release();
+  }
+}

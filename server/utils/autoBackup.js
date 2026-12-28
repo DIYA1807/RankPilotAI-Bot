@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { MIGRATIONS } from "../migrate.js";
-import { acquireDbLock } from "./dbLock.js";
+import { acquireDbLock, withBackupLock } from "./dbLock.js";
 
 const BACKUP_NAME = /^rankpilot-\d{8}-\d{6}\.db$/;
 const stamp = (d = new Date()) => d.toISOString().replace(/\.\d+Z$/, "").replace(/[-:]/g, "").replace("T", "-");
@@ -41,7 +41,7 @@ export function createBackup(db, dir, now = new Date()) {
   const tmp = `${target}.tmp`;
   fs.rmSync(tmp, { force: true });
   try {
-    db.prepare("VACUUM INTO ?").run(tmp);
+    withBackupLock(db, () => db.prepare("VACUUM INTO ?").run(tmp));
     verifyBackup(tmp);
     fs.chmodSync(tmp, 0o600);
     fs.renameSync(tmp, target);
