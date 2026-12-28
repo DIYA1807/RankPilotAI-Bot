@@ -205,9 +205,11 @@ test("an interrupted restore that left a damaged database stops the server but n
   const start = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${url("db.js")});`], { cwd: server, env: { ...process.env, DB_PATH: s.dbPath }, encoding: "utf8" });
   assert.notEqual(start.status, 0);
   assert.match(start.stderr, /restore was interrupted/);
-  restoreDatabase({ ...s, log: quiet });
+  const broken = fs.readFileSync(s.dbPath);
+  const result = restoreDatabase({ ...s, log: quiet });
   assert.equal(content(s.dbPath), "bkup:100");
-  assert.deepEqual(leftovers(s.dir), []);
+  assert.deepEqual(fs.readFileSync(result.saved[0]), broken, "the damaged file is kept byte for byte");
+  assert.ok(!fs.existsSync(`${s.dbPath}.restore-state.json`));
 });
 
 test("restore is refused while another process holds the database, and works after it dies", async () => {
