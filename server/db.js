@@ -1,10 +1,17 @@
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { runMigrations, pendingMigrations } from "./migrate.js";
+import { acquireDbLock } from "./utils/dbLock.js";
+import { recoverInterruptedRestore } from "./utils/autoBackup.js";
 
 // Database: SQLite (node:sqlite), one file. Location comes from DB_PATH; nothing secret is needed to open it.
 // The schema is created and upgraded by the versioned migrations in ./migrations (see migrate.js).
 const DB_PATH = process.env.DB_PATH || fileURLToPath(new URL("./audits.db", import.meta.url));
+// Held as long as this process runs, so a restore cannot replace the file underneath it.
+if (DB_PATH !== ":memory:") {
+  acquireDbLock(DB_PATH, "shared", { waitMs: 2000 });
+  recoverInterruptedRestore(DB_PATH);
+}
 export const db = new DatabaseSync(DB_PATH);
 
 // DB_JOURNAL_MODE: "delete" (default, one file, safest on synced folders such as OneDrive) or "wal" (faster

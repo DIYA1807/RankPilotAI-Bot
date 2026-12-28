@@ -93,6 +93,10 @@ Do **not** set `BILLING_LIVE_ENABLED=true` or use `rzp_live_` keys until you hav
 * **Automatic backups:** daily to `/data/backups` (`rankpilot-YYYYMMDD-HHMMSS.db`), each verified with `PRAGMA integrity_check`; the newest 7 are kept.
 * **These are on the same volume.** They protect against mistakes and corruption, not against losing the volume. Copy them off-site regularly, e.g. `fly ssh sftp shell` and `get /data/backups/<file>` to your PC (check `fly ssh sftp --help`), or on demand `fly ssh console -C "node scripts/backup-db.js /data/backups/manual.db"`.
 * **Restore** (tested locally on a stopped server): `npm run restore -- <backup-file>` first checks the file and changes nothing; add `--yes` to replace the database. The old database is kept as `<db>.before-restore-<time>`, so a restore can be undone. The server must be stopped while restoring.
+  * The restore refuses to run while the server, a backup, a migration or another restore holds the database (`<db>.lock`, released automatically if a process dies). An older version of the app does not take this lock, so still stop the server.
+  * The backup is copied and checked first, and swapped in with one rename. If the process is killed, the database is either the old one or the restored one; the next start logs which.
+  * A restore brings back the sessions, passwords and reset tokens as they were at backup time.
+  * Leave room for about three extra copies of the database while restoring.
   **On Fly this has not been tested.** A running Fly machine restarts when its process stops, so plan it as: stop the machine (`fly machine stop`), start a one-off machine with the same volume that runs the restore command (see `fly machine run --help`), then start the app machine again. Practise this once with a throw-away app before you need it.
 
 ## 6. Rollback
