@@ -61,8 +61,8 @@ test("createBackup locks the database itself and releases it after success", () 
   const db = handle(s, () => { assertRefused(s); checked = true; });
   createBackup(db, s.out);
   assert.ok(checked);
-  assertRestores(s); // while this process and its handle are still alive
-  db.real.close();
+  db.real.close(); // Windows cannot replace a file that is still open; the lock is a separate file
+  assertRestores(s); // while the process that took the backup is still alive
 });
 
 test("createBackup releases the lock when the backup fails", () => {
@@ -70,8 +70,8 @@ test("createBackup releases the lock when the backup fails", () => {
   const db = handle(s, () => { assertRefused(s); throw new Error("disk full"); });
   assert.throws(() => createBackup(db, s.out), /disk full/);
   assert.equal(listBackups(s.out).length, 0);
-  assertRestores(s);
   db.real.close();
+  assertRestores(s);
 });
 
 test("scheduled backup: restore is refused during a run, allowed after it, and after a failed run", async () => {
@@ -87,25 +87,24 @@ test("scheduled backup: restore is refused during a run, allowed after it, and a
     assert.equal(job.runNow(), null);
     assert.equal(runs, 2);
     assert.equal(listBackups(s.out).length, 1, "retention is unchanged: the good backup is still there");
-    assertRestores(s);
   } finally {
     job.stop();
     db.real.close();
   }
+  assertRestores(s);
 });
 
 test("a backup is refused while a restore is running, and nothing is written or pruned", () => {
   const s = scene("during-restore");
-  const db = new DatabaseSync(s.dbPath);
   let checked = false;
   restoreDatabase({ backup: s.backup, dbPath: s.dbPath, log: quiet, onStage: (stage) => {
     if (stage !== "staged") return;
-    assert.throws(() => createBackup(db, s.out), /restore is running/);
+    const db = new DatabaseSync(s.dbPath);
+    try { assert.throws(() => createBackup(db, s.out), /restore is running/); } finally { db.close(); }
     checked = true;
   } });
   assert.ok(checked);
   assert.equal(listBackups(s.out).length, 0);
-  db.close();
 });
 
 test("releasing a backup lock keeps the process-long lock (nested locks)", () => {
