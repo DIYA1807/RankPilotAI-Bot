@@ -10,3 +10,7 @@ server/audits.db-shm
 server/*.bak
 server/audits.db.backup-*
 server/audits.db.pre-migration-*
+server/audits.db-journal
+server/audits.db.lock
+server/audits.db.before-restore-*
+server/audits.db.restor*

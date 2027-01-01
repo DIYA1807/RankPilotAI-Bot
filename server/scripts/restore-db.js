@@ -2,10 +2,11 @@
 //   npm run restore -- /data/backups/rankpilot-20261224-101400.db          (checks the backup, changes nothing)
 //   npm run restore -- /data/backups/rankpilot-20261224-101400.db --yes    (does it)
 // The current database is kept as <db>.before-restore-<timestamp>, so a restore can itself be undone.
+// It refuses to run while the server, a backup or another restore is using the database (see utils/dbLock.js).
 import "dotenv/config";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { restoreDatabase, verifyBackup } from "../utils/autoBackup.js";
+import { restoreDatabase, checkRestorable } from "../utils/autoBackup.js";
 
 const args = process.argv.slice(2);
 const backup = args.find((a) => !a.startsWith("--"));
@@ -22,7 +23,7 @@ if (!fs.existsSync(backup)) {
 }
 try {
   if (!confirmed) {
-    const info = verifyBackup(backup);
+    const info = checkRestorable(backup);
     console.log(`Backup is valid (integrity ok, ${info.migrations} migrations applied).`);
     console.log(`Dry run: nothing changed. With --yes this would replace ${dbPath}. Stop the server first.`);
     process.exit(0);
@@ -32,6 +33,12 @@ try {
   for (const f of result.saved) console.log(`Previous database kept as ${f}`);
   console.log("Start the server again. Pending newer migrations (if any) are applied on start.");
 } catch (err) {
-  console.error(`Restore failed, the database was not replaced: ${err.message}`);
+  const outcome = {
+    unchanged: "The database was not replaced.",
+    "original-recovered": "The previous database was put back.",
+    uncertain: "The state of the database is NOT certain: do not start the server before checking it.",
+  }[err.state] || "Nothing was changed.";
+  console.error(`Restore failed: ${err.message}. ${outcome}`);
+  for (const f of err.saved || []) console.error(`Previous database saved as ${f}`);
   process.exit(1);
 }
